@@ -1,6 +1,5 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using NT.Blazor.ErrorBoundary.AspNetCore;
-using NT.Blazor.ErrorBoundary.AzureMonitor;
 using NT.Blazor.ErrorBoundary.Sample.Components;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -16,10 +15,11 @@ builder.Services.AddNTBlazorErrorBoundaryServerLogging("/api/blazor-errors");
 // Sends logs, traces, and metrics to Application Insights when a connection string is configured.
 // AddNTBlazorErrorBoundaryServerLogging adds its own meter and activity source; Blazor's built-in telemetry is opted into here.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"])) {
-    // Every Blazor error and event goes to Application Insights directly, as native exceptions and custom events, unaffected by the distro's sampling.
-    builder.Services.AddNTBlazorErrorBoundaryAzureMonitor();
+    // The Azure Monitor exporter records an exception only for a log entry that has an exception object.
+    builder.Services.Configure<NTBlazorErrorLoggingOptions>(options => options.BrowserExceptions = BrowserExceptionFormat.DotNetException);
     builder.Services.AddOpenTelemetry()
-        .UseAzureMonitor()
+        // The trace-based log sampler drops errors logged inside sampled-out traces, and in exporter 1.10.0 and earlier every log inside a trace on .NET 11.
+        .UseAzureMonitor(options => options.EnableTraceBasedLogsSampler = false)
         .WithMetrics(metrics => metrics.AddMeter("Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"))
         .WithTracing(tracing => tracing.AddSource("Microsoft.AspNetCore.Components"));
 }

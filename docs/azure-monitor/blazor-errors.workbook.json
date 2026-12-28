@@ -4,7 +4,7 @@
     {
       "type": 1,
       "content": {
-        "json": "## Blazor errors\nErrors and events from NT.Blazor.ErrorBoundary, grouped by `blazor.error.fingerprint`. Browser errors logged without the Azure Monitor add-on share one problem ID in the Failures view; the fingerprint groups them here."
+        "json": "## Blazor errors\nErrors and events from NT.Blazor.ErrorBoundary, grouped by `blazor.error.fingerprint`. Browser errors share one problem ID in the Failures view; the fingerprint groups them here."
       },
       "name": "header"
     },

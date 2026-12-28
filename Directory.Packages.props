@@ -5,9 +5,7 @@
 
   <!-- Dependencies of the published packages. Each version is the minimum that apps using them get, so keep it low: raise it only for a security fix or a needed API. -->
   <ItemGroup>
-    <PackageVersion Include="Azure.Core" Version="1.44.1" />
     <!-- 1.15.3 is the lowest OpenTelemetry.Api without a known vulnerability. -->
-    <PackageVersion Include="OpenTelemetry" Version="1.15.3" />
     <PackageVersion Include="OpenTelemetry.Api.ProviderBuilderExtensions" Version="1.15.3" />
   </ItemGroup>
 
