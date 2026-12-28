@@ -140,7 +140,7 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             NTBlazorReportKinds.ReconnectFailed => NTBlazorLog.ReconnectFailed,
             _ => (EventId?)null
         };
-        var asAttributes = eventId is null && httpContext.RequestServices?.GetService<IOptions<NTBlazorErrorLoggingOptions>>()?.Value.BrowserExceptions == BrowserExceptionFormat.Attributes;
+        var asAttributes = eventId is null && httpContext.RequestServices?.GetService<IOptions<NTBlazorErrorLoggingOptions>>()?.Value.BrowserExceptions != BrowserExceptionFormat.DotNetException;
         var fields = CreateFields(report, httpContext, asAttributes);
         // Without an exception object, the message is the only text plain loggers such as the console show, so it carries the exception's message.
         var template = "Blazor client report {blazor.report.kind} caught by {blazor.boundary.name}: " + (asAttributes ? "{exception.type}: {exception.message}" : "{blazor.exception.type}");

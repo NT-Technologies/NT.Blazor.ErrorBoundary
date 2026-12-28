@@ -91,17 +91,16 @@ public sealed class NTBlazorErrorBoundaryAspNetCoreExtensionsTests {
 
         var entry = Assert.Single(loggerProvider.Entries);
         Assert.Equal(LogLevel.Error, entry.LogLevel);
-        Assert.NotNull(entry.Exception);
+        Assert.Null(entry.Exception);
         Assert.Contains("Blazor client report Exception", entry.Message, StringComparison.Ordinal);
         Assert.Equal("Boundary", entry.Values["blazor.boundary.name"]);
         Assert.Equal("4.13.0", entry.Values["blazor.app.version"]);
         Assert.Contains("LocationChanging", Assert.IsType<string>(entry.Values["blazor.navigation.breadcrumbs"]), StringComparison.Ordinal);
         Assert.Equal("session-123", entry.Values["session.id"]);
         Assert.Equal("session-123", entry.Values["microsoft.session.id"]);
-        Assert.Equal("complete exception", entry.Values["blazor.exception.details"]);
-        Assert.Equal("client failure", entry.Values["blazor.exception.message"]);
-        Assert.Equal("stack", entry.Values["blazor.exception.stacktrace"]);
-        Assert.Equal(typeof(InvalidOperationException).FullName, entry.Values["blazor.exception.type"]);
+        Assert.Equal("client failure", entry.Values["exception.message"]);
+        Assert.Equal("complete exception", entry.Values["exception.stacktrace"]);
+        Assert.Equal(typeof(InvalidOperationException).FullName, entry.Values["exception.type"]);
         Assert.Equal(true, entry.Values["blazor.interactive"]);
         Assert.Equal(true, entry.Values["blazor.navigation.intercepted"]);
         Assert.Equal(true, entry.Values["blazor.client.online"]);
@@ -141,8 +140,8 @@ public sealed class NTBlazorErrorBoundaryAspNetCoreExtensionsTests {
         NTBlazorErrorBoundaryAspNetCoreExtensions.HandleClientReport(logger, report, httpContext, new NTBlazorErrorBoundaryHttpClientOptions { ReportUri = "/api/errors", MaxReportFieldLength = 64 });
 
         var entry = Assert.Single(loggerProvider.Entries);
-        var message = Assert.IsType<string>(entry.Values["blazor.exception.message"]);
-        var stackTrace = Assert.IsType<string>(entry.Values["blazor.exception.stacktrace"]);
+        var message = Assert.IsType<string>(entry.Values["exception.message"]);
+        var stackTrace = Assert.IsType<string>(entry.Values["exception.stacktrace"]);
         var uri = Assert.IsType<string>(entry.Values["url.full"]);
         Assert.True(message.Length <= 64);
         Assert.True(stackTrace.Length <= 64);
