@@ -7,6 +7,8 @@
 - `Tests/NT.Blazor.ErrorBoundary.Tests/`: xUnit and bUnit coverage for the component, reporters, and endpoint logging.
 - `Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests/`: endpoint, server reporter, circuit, metrics, and OpenTelemetry coverage.
 - `Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests/`: stack parsing, envelope, sender, and endpoint coverage for the Azure Monitor add-on.
+- `Tests/*.PropertyTests/`: CsCheck property tests, one project per library.
+- `Tests/*.FuzzTests/`: SharpFuzz targets for the ASP.NET Core and Azure Monitor code that reads untrusted reports; console apps that `Tests/fuzz.cs` runs, not test projects.
 - `Tests/ClientAssets/`: `node:test` coverage for the browser script.
 - `samples/`: a Blazor Web App (server + WebAssembly client) wired as the README describes; it is not packed and doubles as the host for end-to-end tests.
 - `docs/azure-monitor/`: an Application Insights workbook and Bicep alert rules built on the logged fields; not packed.
@@ -27,14 +29,15 @@
 - Run tests with Microsoft.Testing.Platform using `dotnet test --solution ./NT.Blazor.ErrorBoundary.slnx`.
 - Run release-tooling and browser-script tests with `npm test` after building; the browser-script tests load the built static asset.
 - End-to-end tests skip when Playwright's Chromium is missing. Install it with `pwsh ./Tests/NT.Blazor.ErrorBoundary.EndToEnd.Tests/bin/Debug/net11.0/playwright.ps1 install chromium` after building; set `NT_E2E_REQUIRED=true` to make a missing browser fail instead (CI does).
-- To add a target framework (for example `net12.0` at GA): raise `global.json` to that SDK; append the TFM to `<TargetFrameworks>` in all three libraries and all three unit-test projects; in `Directory.Packages.props`, copy the `net11.0`-conditioned `ItemGroup` to the new TFM with that major's `.0.0` versions (`.0.x` for test-only packages); move the samples and the end-to-end project to the new TFM and package major; and update the `bin/<configuration>/<tfm>/playwright.ps1` path in the workflow and docs; and add the previous major's runtime to each workflow's `setup-dotnet` `dotnet-version`, because `global.json` installs only the newest SDK. `net11.0` was added this way at .NET 11 GA.
+- Fuzz with `dotnet run Tests/fuzz.cs`, which needs `sharpfuzz` and `libfuzzer-dotnet` on the `PATH`; the `Fuzz` workflow runs it nightly. See `Tests/AGENTS.md` for how to write property tests and fuzz targets.
+- To add a target framework (for example `net12.0` at GA): raise `global.json` to that SDK; append the TFM to `<TargetFrameworks>` in all three libraries, all three unit-test projects, and all three property-test projects; in `Directory.Packages.props`, copy the `net11.0`-conditioned `ItemGroup` to the new TFM with that major's `.0.0` versions (`.0.x` for test-only packages); move the samples, the end-to-end project, and the fuzz projects to the new TFM and package major; and update the `bin/<configuration>/<tfm>/playwright.ps1` path in the workflow and docs; and add the previous major's runtime to each workflow's `setup-dotnet` `dotnet-version`, because `global.json` installs only the newest SDK. `net11.0` was added this way at .NET 11 GA.
 - Component styles in `.razor.scss` compile to scoped `.razor.css` through `AspNetCore.SassCompiler` during the build; the generated `.razor.css` files are not committed.
 - Collect Microsoft code coverage for each test project on .NET 10 with `--coverage --coverage-output-format cobertura` and a distinct `--results-directory`; do not give parallel solution modules the same coverage output path.
 - Pack the libraries with `dotnet pack ./NT.Blazor.ErrorBoundary/NT.Blazor.ErrorBoundary.csproj --configuration Release`, `dotnet pack ./NT.Blazor.ErrorBoundary.AspNetCore/NT.Blazor.ErrorBoundary.AspNetCore.csproj --configuration Release`, and `dotnet pack ./NT.Blazor.ErrorBoundary.AzureMonitor/NT.Blazor.ErrorBoundary.AzureMonitor.csproj --configuration Release`; the workflows pack all three.
 - Pushes to `main` run `Publish Prerelease`; semantic-release creates a `vX.Y.Z-preview.N` tag and GitHub prerelease, then publishes all three packages and their symbols to NuGet.org through trusted publishing (`NuGet/login` with the `NUGET_USER` secret and `id-token: write`).
 - Run the manual `Release` workflow to create `vX.Y.Z`, publish all three stable packages and their symbols, and unlist prerelease versions at or below the stable version.
 - Use Conventional Commits: `fix` produces a patch release, `feat` produces a minor release, and a breaking change produces a major release.
-- `Directory.Packages.props` holds every package version (Central Package Management). Project files name packages without a version. Its first groups are the minimum versions consumers get, so keep them low.
+- `Directory.Packages.props` holds every package version (Central Package Management), including those `Tests/fuzz.cs` uses. Project files and `#:package` lines name packages without a version. Its first groups are the minimum versions consumers get, so keep them low.
 - `Directory.Build.props` enables SDK analyzers and treats all warnings as errors across the repository.
 - Packable projects generate XML documentation; missing public API documentation fails the build.
 - Keep public APIs documented with XML `<summary>` comments.

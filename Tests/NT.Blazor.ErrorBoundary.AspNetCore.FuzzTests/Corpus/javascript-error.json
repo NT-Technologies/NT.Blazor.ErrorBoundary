@@ -1,0 +1,1 @@
+{"reportKind":"JavaScriptError","occurredAtUtc":"2026-11-06T12:00:00Z","exceptionType":"TypeError","exceptionMessage":"x is undefined","exceptionStackTrace":"TypeError: x is undefined\n    at load (https://app.test/app.js?v=1:10:5)","javaScriptSource":"https://app.test/app.js?v=1","javaScriptLine":10,"javaScriptColumn":5}

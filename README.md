@@ -759,6 +759,12 @@ pwsh ./Tests/NT.Blazor.ErrorBoundary.EndToEnd.Tests/bin/Debug/net11.0/playwright
 
 Without the browser, the end-to-end tests are skipped. Set `NT_E2E_REQUIRED=true` to make them fail instead, as the `Build and Pack` workflow does.
 
+The `.PropertyTests` projects check rules over generated input with [CsCheck](https://github.com/AnthonyLloyd/CsCheck) and run with the rest of the suite. The `.FuzzTests` projects are [SharpFuzz](https://github.com/Metalnem/sharpfuzz) targets for the code that reads untrusted browser reports. Run them with the script below, which needs `sharpfuzz` and `libfuzzer-dotnet` on the `PATH` and prints how to install whichever is missing. The `Fuzz` workflow runs them nightly:
+
+```shell
+dotnet run Tests/fuzz.cs -- --seconds 60
+```
+
 Generate Cobertura coverage with Microsoft's testing-platform coverage extension:
 
 ```shell

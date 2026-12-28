@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SharpFuzz targets, run by Tests/fuzz.cs (Tests/AGENTS.md, Fuzz Testing). A console app, not a test project. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NT.Blazor.ErrorBoundary.AspNetCore\NT.Blazor.ErrorBoundary.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Support\FuzzRunner.cs" Link="Support\FuzzRunner.cs" />
+    <Compile Include="..\NT.Blazor.ErrorBoundary.AspNetCore.Tests\AspNetCore\FixedTimeProvider.cs" Link="Support\FixedTimeProvider.cs" />
+    <Compile Include="..\NT.Blazor.ErrorBoundary.AspNetCore.Tests\AspNetCore\TestLoggerProvider.cs" Link="Support\TestLoggerProvider.cs" />
+    <None Update="Corpus\*;fuzz.dict" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

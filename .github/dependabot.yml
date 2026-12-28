@@ -10,6 +10,11 @@ updates:
       - "/Tests/NT.Blazor.ErrorBoundary.Tests"
       - "/Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests"
       - "/Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests"
+      - "/Tests/NT.Blazor.ErrorBoundary.PropertyTests"
+      - "/Tests/NT.Blazor.ErrorBoundary.AspNetCore.PropertyTests"
+      - "/Tests/NT.Blazor.ErrorBoundary.AzureMonitor.PropertyTests"
+      - "/Tests/NT.Blazor.ErrorBoundary.AspNetCore.FuzzTests"
+      - "/Tests/NT.Blazor.ErrorBoundary.AzureMonitor.FuzzTests"
     schedule:
       interval: "weekly"
       day: "monday"

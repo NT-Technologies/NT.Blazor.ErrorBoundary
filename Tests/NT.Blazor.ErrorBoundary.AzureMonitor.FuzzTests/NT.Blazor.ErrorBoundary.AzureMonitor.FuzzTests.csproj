@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SharpFuzz targets, run by Tests/fuzz.cs (Tests/AGENTS.md, Fuzz Testing). A console app, not a test project. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NT.Blazor.ErrorBoundary.AzureMonitor\NT.Blazor.ErrorBoundary.AzureMonitor.csproj" />
+  </ItemGroup>
+
+  <!-- Both packages read the same reports and stacks, so the ASP.NET Core project's corpus and dictionary serve both. -->
+  <ItemGroup>
+    <Compile Include="..\Support\FuzzRunner.cs" Link="Support\FuzzRunner.cs" />
+    <None Include="..\NT.Blazor.ErrorBoundary.AspNetCore.FuzzTests\Corpus\*" Link="Corpus\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\NT.Blazor.ErrorBoundary.AspNetCore.FuzzTests\fuzz.dict" Link="fuzz.dict" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
