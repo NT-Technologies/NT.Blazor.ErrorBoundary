@@ -72,6 +72,8 @@ Browser exceptions no longer carry an exception object, and their attributes hav
 | Removed | Use instead |
 | --- | --- |
 | `INTBlazorErrorBoundaryExporter` | An `ILoggerProvider` or an OpenTelemetry log processor. See [Sending errors to another backend](#sending-errors-to-another-backend). |
+| `AddBlazorErrorBoundaryServerLogging` | `AddNTBlazorErrorBoundaryServerLogging` |
+| `MapBlazorErrorBoundaryTelemetry` | `MapNTBlazorErrorBoundaryTelemetry` |
 
 `blazor.error.fingerprint` does not change in this version, so existing errors keep their identity.
 
@@ -92,7 +94,7 @@ Version 2.0.0 changes target frameworks, log field names, and some defaults. Wor
 
 - **.NET 9 is no longer supported.** All packages target .NET 10 and .NET 11.
 - **The ASP.NET Core package has a new dependency**, `OpenTelemetry.Api.ProviderBuilderExtensions` 1.15.3 or later. It registers this package's meter and activity source with the host's OpenTelemetry pipeline, and does not pull in the OpenTelemetry SDK.
-- **Obsolete names now warn.** `AddBlazorErrorBoundaryServerLogging` and `MapBlazorErrorBoundaryTelemetry` still work but raise `CS0618`, which fails builds that treat warnings as errors. Use `AddNTBlazorErrorBoundaryServerLogging` and `MapNTBlazorErrorBoundaryTelemetry`.
+- **Obsolete names now warn.** `AddBlazorErrorBoundaryServerLogging` and `MapBlazorErrorBoundaryTelemetry` still work but raise `CS0618`, which fails builds that treat warnings as errors. Use `AddNTBlazorErrorBoundaryServerLogging` and `MapNTBlazorErrorBoundaryTelemetry`. Version 3.0 removes the old names.
 - **Server log fields moved from logging scopes to attributes on the log entry, and were renamed.** Update Application Insights queries, workbooks, and alerts. For example, `customDimensions.BlazorBoundaryName` becomes `customDimensions['blazor.boundary.name']`. The log message templates also use the new names as placeholders, such as `{blazor.report.kind}` in place of `{ReportKind}` and `{blazor.boundary.name}` in place of `{BoundaryName}`. Version 1.x wrote only the first five fields in the table for server-rendered errors; the rest applied to browser reports only.
 
   | 1.x scope key | 2.0.0 attribute |
@@ -175,8 +177,6 @@ app.Run();
 - It registers this package's meter and activity source with the host's OpenTelemetry pipeline, if the host configures one.
 
 `MapNTBlazorErrorBoundaryTelemetry` maps a JSON `POST` endpoint at the configured path. Accepted reports return `204 No Content` and are written through `ILogger`. Invalid reports return `400`, and oversized requests return `413` (see [Securing the telemetry endpoint](#securing-the-telemetry-endpoint)).
-
-The previous names `AddBlazorErrorBoundaryServerLogging` and `MapBlazorErrorBoundaryTelemetry` still work but are obsolete.
 
 If the application never uses a WebAssembly render mode, calling `MapNTBlazorErrorBoundaryTelemetry` is optional. Server-side exceptions are logged directly and do not make an HTTP round trip.
 

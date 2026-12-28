@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NT.Blazor.ErrorBoundary.Models;
 using NT.Blazor.ErrorBoundary.Services;
 using System.Diagnostics.Metrics;
@@ -152,18 +151,6 @@ public sealed class MetricsAndCircuitTests {
         using var scope = provider.CreateScope();
         Assert.IsType<NTBlazorCircuitDiagnosticsHandler>(Assert.Single(scope.ServiceProvider.GetServices<CircuitHandler>()));
         Assert.Same(scope.ServiceProvider.GetRequiredService<NTBlazorCircuitContext>(), scope.ServiceProvider.GetRequiredService<NTBlazorCircuitContext>());
-    }
-
-    [Fact]
-    public void ObsoleteForwarders_StillRegisterServices() {
-        var services = new ServiceCollection();
-
-#pragma warning disable CS0618
-        services.AddBlazorErrorBoundaryServerLogging("/api/errors");
-#pragma warning restore CS0618
-
-        using var provider = services.BuildServiceProvider();
-        Assert.Equal("/api/errors", provider.GetRequiredService<IOptions<NTBlazorErrorBoundaryHttpClientOptions>>().Value.ReportUri);
     }
 
     private static (NTBlazorCircuitDiagnosticsHandler Handler, NTBlazorCircuitContext Context, TestLoggerProvider Logs) CreateHandler() {
