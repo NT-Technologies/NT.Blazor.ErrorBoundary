@@ -1,6 +1,6 @@
 # NT.Blazor.ErrorBoundary
 
-Reusable Blazor error-boundary reporting with a WebAssembly-safe core package, an ASP.NET Core logging integration, and an optional Application Insights add-on. The component renders generic fallback UI by default and reports failures through `ILogger` or a configurable HTTP endpoint. The core and ASP.NET Core packages don't depend on Application Insights or the OpenTelemetry SDK; only the optional `NT.Blazor.ErrorBoundary.AzureMonitor` add-on does.
+Reusable Blazor error-boundary reporting with a WebAssembly-safe core package and an ASP.NET Core logging integration. The component renders generic fallback UI by default and reports failures through `ILogger` or a configurable HTTP endpoint. Neither package depends on Application Insights or the OpenTelemetry SDK.
 
 ## Packages
 
@@ -8,9 +8,8 @@ Reusable Blazor error-boundary reporting with a WebAssembly-safe core package, a
 | --- | --- |
 | `NT.Blazor.ErrorBoundary` | The `NTErrorBoundary` component, shared reporting contracts, and HTTP reporting from Blazor WebAssembly. |
 | `NT.Blazor.ErrorBoundary.AspNetCore` | Direct server-side exception logging and an ASP.NET Core endpoint that receives WebAssembly error reports. |
-| `NT.Blazor.ErrorBoundary.AzureMonitor` | Optional and deprecated: version 3.0 removes it. Sends every error and event to Application Insights directly, as native exceptions the Failures view groups and as custom events, unaffected by trace sampling. See [Why the add-on](#why-the-add-on). |
 
-All packages target .NET 10 and .NET 11. The ASP.NET Core package depends on the core package, so installing it in a server project provides both. Install the core package directly in a separate `.Client` or standalone WebAssembly project.
+Both packages target .NET 10 and .NET 11. The ASP.NET Core package depends on the core package, so installing it in a server project provides both. Install the core package directly in a separate `.Client` or standalone WebAssembly project.
 
 ```shell
 # Server or API project
@@ -28,6 +27,31 @@ dotnet add package NT.Blazor.ErrorBoundary
 | Interactive WebAssembly | Register server logging and map the telemetry endpoint. | Register the HTTP reporter. |
 | Interactive Auto | Register server logging and map the telemetry endpoint. | Register the HTTP reporter so the same boundary continues working after WebAssembly activation. |
 | Standalone WebAssembly | The separate ASP.NET Core API registers server logging and maps the endpoint. | Register the HTTP reporter with the API URI. |
+
+## Upgrading to 3.0
+
+Version 3.0 removes everything 2.x deprecated. If you are coming from a version before 2.1, apply the sections below as well.
+
+### If the host sends to Application Insights
+
+1. If the host uses `NT.Blazor.ErrorBoundary.AzureMonitor`, remove the package and the `AddNTBlazorErrorBoundaryAzureMonitor` call. There is no 3.0 version of it.
+2. Set `BrowserExceptions` to `DotNetException` and turn off `EnableTraceBasedLogsSampler`, as shown in [Azure Monitor and Application Insights](#azure-monitor-and-application-insights).
+3. Move the add-on's options to the distro:
+
+   | Add-on option | Replacement |
+   | --- | --- |
+   | `ConnectionString` | `ConnectionString` in `UseAzureMonitor`, or `APPLICATIONINSIGHTS_CONNECTION_STRING` |
+   | `Credential` | `Credential` in `UseAzureMonitor` |
+   | `CloudRoleName` | `OTEL_SERVICE_NAME`, or `ConfigureResource(resource => resource.AddService("storefront"))` |
+
+Without the add-on, expect these differences:
+
+- **Browser exceptions share one problem ID** and have no parsed frames in the Failures view. The original type is in `customDimensions['blazor.exception.type']`. The workbook and alerts are unaffected, because they group by fingerprint. Update any query or alert that uses the problem ID or `type` of a browser error.
+- **`application_Version` is no longer filled from `blazor.app.version`.** Query `customDimensions['blazor.app.version']`, as the workbook does.
+- **Server-rendered exceptions no longer carry `blazor.exception.details`.** The exporter records the exception's own message, stack, and inner exceptions.
+- **Errors and events return to the OpenTelemetry log pipeline**, so any other OpenTelemetry log backend the host exports to receives them too.
+
+`blazor.error.fingerprint` does not change in this version, so existing errors keep their identity.
 
 ## Upgrading to 2.1
 
@@ -553,76 +577,39 @@ Every error and event goes through `ILogger`, so an `ILoggerProvider` or an Open
 
 > **Deprecated.** Version 3.0 removes `INTBlazorErrorBoundaryExporter`, described below. Use one of the options above in new code.
 
-To deliver errors somewhere directly as well as logging them, register one `INTBlazorErrorBoundaryExporter` singleton in the server project. The package calls `ExportException` for every server-rendered exception and accepted browser exception report, and `ExportEvent` for every event in the event table above. Each call carries the same attributes that are logged, after `FilterReport` and truncation. The calls run on the reporting thread, so queue the work and send it in the background. If an exporter throws, a warning is logged and the error is still logged and answered normally. Only the last registered exporter is used. `NT.Blazor.ErrorBoundary.AzureMonitor` is an exporter. To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
+To deliver errors somewhere directly as well as logging them, register one `INTBlazorErrorBoundaryExporter` singleton in the server project. The package calls `ExportException` for every server-rendered exception and accepted browser exception report, and `ExportEvent` for every event in the event table above. Each call carries the same attributes that are logged, after `FilterReport` and truncation. The calls run on the reporting thread, so queue the work and send it in the background. If an exporter throws, a warning is logged and the error is still logged and answered normally. Only the last registered exporter is used. To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
 
 ### Azure Monitor and Application Insights
 
-> **Deprecated.** Version 3.0 removes `NT.Blazor.ErrorBoundary.AzureMonitor`. New hosts should use the distro alone, as described in [Without the add-on](#without-the-add-on). Existing hosts can keep the add-on throughout 2.x.
-
-Use the [Azure Monitor OpenTelemetry distro](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable?tabs=aspnetcore) for the host's telemetry, and add `NT.Blazor.ErrorBoundary.AzureMonitor` so this package's errors and events reach Application Insights in full:
+Use the [Azure Monitor OpenTelemetry distro](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable?tabs=aspnetcore):
 
 ```shell
 dotnet add package Azure.Monitor.OpenTelemetry.AspNetCore
-dotnet add package NT.Blazor.ErrorBoundary.AzureMonitor
 ```
 
 ```csharp
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using NT.Blazor.ErrorBoundary.AspNetCore;
-using NT.Blazor.ErrorBoundary.AzureMonitor;
 
-builder.Services.AddNTBlazorErrorBoundaryServerLogging("/api/blazor-errors");
-builder.Services.AddNTBlazorErrorBoundaryAzureMonitor();
-builder.Services.AddOpenTelemetry().UseAzureMonitor();
-```
-
-Set `APPLICATIONINSIGHTS_CONNECTION_STRING` to the resource's connection string; both read it. When that setting is present, the sample app enables this registration and Blazor's built-in telemetry.
-
-#### Why the add-on
-
-Through the distro alone, two things go wrong, both verified against a live resource:
-
-- **Browser exceptions cannot be grouped.** The Azure Monitor exporter builds an exception's type, stack, and problem ID from the thrown .NET object. A browser error arrives as text, so it is logged as `ClientBlazorErrorReportException`: every browser error shares one problem ID and has no frames in the Failures view.
-- **Errors and events are sampled away.** The distro samples traces and, with `EnableTraceBasedLogsSampler` on (its default), drops every log inside a sampled-out trace. Server-rendered exceptions, browser reports, and events disappeared this way.
-
-The add-on sends every error and event this package reports directly to Application Insights instead:
-
-| Signal | Table | Notes |
-| --- | --- | --- |
-| Server-rendered exception | `exceptions` | Type, parsed stack, and a `type at method` problem ID; the full exception text, including inner exceptions, is in `blazor.exception.details`. |
-| Browser or WebAssembly exception | `exceptions` | The original type, parsed frames (.NET, Mono, Chrome, Firefox, and Safari formats), and a `type at method` problem ID: the same form Application Insights computes for exceptions the JavaScript SDK sends, so the Failures view groups them by where they were thrown. |
-| Stalled navigation, failed reconnection, circuit connection down and up | `customEvents` | Named as in the event table above. |
-| `blazor.errors` | `customMetrics` | Through the distro, as usual. |
-| `blazor.client_report` spans | `dependencies` | Through the distro, only for beacon uploads, as described under trace correlation. |
-
-- **Not sampled.** Direct delivery does not pass through the host's trace sampling, so no error or event is dropped by it. Each one still carries `operation_Id`, the trace it happened in, for correlation.
-- **Recorded once.** The add-on keeps this package's log categories (`NT.Blazor.ErrorBoundary.ClientReport` and `NT.Blazor.ErrorBoundary.AspNetCore.*`) out of the OpenTelemetry log pipeline, so nothing is duplicated in `exceptions`, `customEvents`, or `traces`. Logging providers outside OpenTelemetry, such as the console, still receive them. If the host also exports OpenTelemetry logs to another backend, that backend no longer receives these entries.
-- **Context.** Browser reports fill `session_Id`, `user_AuthenticatedId` (when the upload is authenticated), the user agent, and `application_Version` (from `blazor.app.version`; server-rendered errors fill it too). Every other attribute, including `blazor.error.fingerprint`, is a custom property in `customDimensions`, whose values Application Insights truncates at 8,192 characters. Query dotted names with brackets, for example `customDimensions['blazor.report.kind']`.
-- **Delivery.** Envelopes are queued on the reporting thread and posted to the connection string's `IngestionEndpoint` (`v2.1/track`) by a background sender. Each attempt times out after 10 seconds. Timeouts, network failures, `408`, `429`, and `5xx` are retried twice, after the `Retry-After` the response gives (up to a minute) or otherwise 2 and then 4 seconds; when a `206` reports some items rejected, only those rejected with one of those statuses are resent. Other failures are logged as warnings, with up to 1,024 characters of the response body. The queue holds 1,000 envelopes and about 32 MB of text, and stops taking events at 800 so a burst of circuit events cannot crowd out exceptions; when it drops anything, one warning is logged until it has room again. Shutdown drains the queue, and a warning reports how many items were left if the host's shutdown timeout cuts it short. An exporter that throws is logged as a warning and never fails the report request. Uploads run with OpenTelemetry instrumentation suppressed and without `HttpClient` request logging, so they add no dependency or trace rows of their own.
-- **Configuration.** `NTBlazorAzureMonitorOptions.ConnectionString` defaults to `APPLICATIONINSIGHTS_CONNECTION_STRING`, as the distro does. `CloudRoleName` defaults to `OTEL_SERVICE_NAME`, then `unknown_service:<process name>`, matching the distro so these rows sit under the host's role. Set `Credential` to a `TokenCredential` when the resource requires Microsoft Entra authentication. With a credential, the connection string's `IngestionEndpoint` must use `https`, so the token is never sent in clear text; the exporter throws `InvalidOperationException` otherwise.
-
-```csharp
-using Azure.Identity;
-
-builder.Services.AddNTBlazorErrorBoundaryAzureMonitor(options => {
-    options.CloudRoleName = "storefront";
-    options.Credential = new DefaultAzureCredential();
-});
-```
-
-`DefaultAzureCredential` comes from the `Azure.Identity` package, which the add-on does not reference.
-
-#### Without the add-on
-
-```csharp
 builder.Services.AddNTBlazorErrorBoundaryServerLogging("/api/blazor-errors");
 builder.Services.Configure<NTBlazorErrorLoggingOptions>(options => options.BrowserExceptions = BrowserExceptionFormat.DotNetException);
 builder.Services.AddOpenTelemetry().UseAzureMonitor(options => options.EnableTraceBasedLogsSampler = false);
 ```
 
-- **Keep `DotNetException`.** The Azure Monitor exporter records an exception only for a log entry that has an exception object.
+Set `APPLICATIONINSIGHTS_CONNECTION_STRING` to the resource's connection string. When that setting is present, the sample app enables this registration and Blazor's built-in telemetry.
+
+- **Set `DotNetException`.** The Azure Monitor exporter records an exception only for a log entry that has an exception object. Without it, browser errors go to the `traces` table, where the workbook and alerts below do not look.
 - **Turn off `EnableTraceBasedLogsSampler`.** With it on, the distro drops every log inside a sampled-out trace, including this package's. On .NET 11 it drops logs inside sampled-in traces too: `Azure.Monitor.OpenTelemetry.Exporter` 1.10.0 and earlier misread a trace flag that .NET 11 added, which [1.11.0-beta.1 fixes](https://github.com/Azure/azure-sdk-for-net/pull/64084). Turning it off keeps the app's other logs from sampled-out traces as well, which adds ingestion cost.
-- **Group by fingerprint.** All browser exceptions share one problem ID, so group them by `customDimensions['blazor.error.fingerprint']`, as the workbook and alerts do.
+- **Group browser exceptions by fingerprint.** They all share one problem ID in the Failures view, so group them by `customDimensions['blazor.error.fingerprint']`, as the workbook and alerts do.
+
+| Signal | Table |
+| --- | --- |
+| Server-rendered and browser exceptions | `exceptions` |
+| Stalled navigation, failed reconnection, circuit connection down and up | `customEvents`, named as in the event table above |
+| `blazor.errors` | `customMetrics` |
+| `blazor.client_report` spans | `dependencies`, only for beacon uploads, as described under trace correlation |
+
+Browser reports also fill `session_Id`, `user_AuthenticatedId` (when the upload is authenticated), and the user agent. Every other attribute is in `customDimensions`. Query dotted names with brackets, for example `customDimensions['blazor.report.kind']`.
 
 #### Workbook and alerts
 
@@ -816,7 +803,6 @@ Generate Cobertura coverage with Microsoft's testing-platform coverage extension
 ```shell
 dotnet test --project ./Tests/NT.Blazor.ErrorBoundary.Tests/NT.Blazor.ErrorBoundary.Tests.csproj --framework net10.0 --configuration Release --no-build --no-restore --results-directory ./artifacts/coverage/core --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 dotnet test --project ./Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests.csproj --framework net10.0 --configuration Release --no-build --no-restore --results-directory ./artifacts/coverage/aspnetcore --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
-dotnet test --project ./Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests.csproj --framework net10.0 --configuration Release --no-build --no-restore --results-directory ./artifacts/coverage/azuremonitor --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 ```
 
 The full suite runs on every target framework. Coverage runs once against .NET 10 for each test project so parallel target frameworks cannot overwrite a shared output file. The `Build and Pack` workflow uploads the reports as the `code-coverage` artifact.
@@ -831,7 +817,6 @@ Create local packages with:
 ```shell
 dotnet pack ./NT.Blazor.ErrorBoundary/NT.Blazor.ErrorBoundary.csproj --configuration Release --no-build --output ./artifacts/packages
 dotnet pack ./NT.Blazor.ErrorBoundary.AspNetCore/NT.Blazor.ErrorBoundary.AspNetCore.csproj --configuration Release --no-build --output ./artifacts/packages
-dotnet pack ./NT.Blazor.ErrorBoundary.AzureMonitor/NT.Blazor.ErrorBoundary.AzureMonitor.csproj --configuration Release --no-build --output ./artifacts/packages
 ```
 
 ## CI and releases
@@ -840,13 +825,13 @@ The `Build and Pack` workflow runs for pull requests and manual validation. It b
 
 Publication follows the same preview and stable semantic-release model as NTComponents.
 
-1. On NuGet.org, add a [trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for `publish-prerelease.yml` and another for `release.yml`, then add the NuGet.org profile name (not the email) that owns them as the `NUGET_USER` GitHub Actions secret. Each policy's package scope must cover all three package IDs, for example with the glob `NT.Blazor.ErrorBoundary*`, and must allow publishing new packages, because `NT.Blazor.ErrorBoundary.AzureMonitor` has never been published. When the packages belong to an organization, `NUGET_USER` is the profile name of a member of that organization. Both workflows publish and unlist through `NuGet/login`, so no NuGet API key is stored.
+1. On NuGet.org, add a [trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) policy for `publish-prerelease.yml` and another for `release.yml`, then add the NuGet.org profile name (not the email) that owns them as the `NUGET_USER` GitHub Actions secret. Each policy's package scope must cover both package IDs, for example with the glob `NT.Blazor.ErrorBoundary*`. When the packages belong to an organization, `NUGET_USER` is the profile name of a member of that organization. Both workflows publish and unlist through `NuGet/login`, so no NuGet API key is stored.
 2. Merge release-worthy Conventional Commits into `main`.
 3. `Publish Prerelease` builds and tests the repository automatically.
 4. Semantic-release updates the `preview` branch and creates a `vX.Y.Z-preview.N` tag and GitHub prerelease.
-5. The same workflow packs all three packages with that preview version and publishes them and their symbols to NuGet.org.
+5. The same workflow packs both packages with that preview version and publishes them and their symbols to NuGet.org.
 6. When the preview is ready, run the manual `Release` workflow from GitHub Actions.
-7. The release workflow builds and tests again, creates the stable `vX.Y.Z` tag and GitHub release, and publishes all three stable packages.
+7. The release workflow builds and tests again, creates the stable `vX.Y.Z` tag and GitHub release, and publishes both stable packages.
 8. After stable publication succeeds, the workflow unlists prerelease versions whose base version is at or below the stable release.
 
 Release calculation follows Conventional Commits:

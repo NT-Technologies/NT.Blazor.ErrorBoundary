@@ -4,7 +4,7 @@ These rules apply to everything under `Tests/`. Build and test commands for the 
 
 ## Test Projects
 
-Each production project `{project}` (`NT.Blazor.ErrorBoundary`, `.AspNetCore`, `.AzureMonitor`) has one test project per kind of test. A test's kind decides its project. Create only the kinds that project has tests for.
+Each production project `{project}` (`NT.Blazor.ErrorBoundary`, `.AspNetCore`) has one test project per kind of test. A test's kind decides its project. Create only the kinds that project has tests for.
 
 | Project | Holds |
 | --- | --- |
@@ -35,7 +35,7 @@ Each production project `{project}` (`NT.Blazor.ErrorBoundary`, `.AspNetCore`, `
 
 Whenever you write tests, look for a property or fuzz check to add, and add it where it makes sense:
 
-- **A property test** wherever a rule holds over a range of inputs, not only for the examples: an invariant (every field fits the limit), a round trip (a rendered stack frame parses back to its parts), an equivalence (the same frames from two builds have the same fingerprint), or "valid input is accepted, invalid input is rejected as documented".
+- **A property test** wherever a rule holds over a range of inputs, not only for the examples: an invariant (every field fits the limit), an equivalence (the same frames from two builds have the same fingerprint), or "valid input is accepted, invalid input is rejected as documented".
 - **A fuzz target** wherever our code reads text or bytes from outside the process.
 - Skip both when no rule can be stated beyond the examples. A property that repeats the example tests with random values, or recomputes the result the way the implementation does, proves nothing more.
 
@@ -52,11 +52,11 @@ Whenever you write tests, look for a property or fuzz check to add, and add it w
 
 ## Fuzz Testing
 
-- Every code path that reads untrusted input itself has a target in the owning project's `.FuzzTests`. Today that is the telemetry endpoint's handler (`client_report`), the error fingerprint (`error_fingerprint`), the stack frame parser (`stack_frames`), and the Application Insights envelope (`exception_envelope`).
-- A target asserts the documented outcome: the endpoint answers 204 or 400, and the parsers return a value within their limits. Malformed JSON may throw `JsonException`, which ASP.NET Core answers with 400. Any other exception, hang, or crash is a finding.
+- Every code path that reads untrusted input itself has a target in the owning project's `.FuzzTests`. Today that is the telemetry endpoint's handler (`client_report`) and the error fingerprint (`error_fingerprint`).
+- A target asserts the documented outcome: the endpoint answers 204 or 400, and the fingerprint is 16 hexadecimal characters. Malformed JSON may throw `JsonException`, which ASP.NET Core answers with 400. Any other exception, hang, or crash is a finding.
 - Fuzz our code, not the libraries it calls. `fuzz.cs` instruments only the `NT.Blazor.ErrorBoundary*` assemblies.
 - `Program.cs` maps each target name to its method and passes the map to `FuzzRunner.Run` (`Support/FuzzRunner.cs`). `--list` prints the names.
-- `Corpus/` holds the seed inputs: reports and stacks of every supported form, including a minimal report, because short inputs survive mutation better. `fuzz.dict` is a libFuzzer dictionary of the structure, names, and values the targets read. The Azure Monitor project links both from the ASP.NET Core project.
+- `Corpus/` holds the seed inputs: reports and stacks of every supported form, including a minimal report, because short inputs survive mutation better. `fuzz.dict` is a libFuzzer dictionary of the structure, names, and values the targets read.
 - System.Text.Json is not instrumented, so coverage does not guide mutations through JSON syntax, and random bytes rarely form valid JSON. The dictionary makes up for that with whole members such as `,"breadcrumbs":null`. When `NTBlazorErrorReport` gains a property, add its null member to `fuzz.dict`, and add a seed when the property has a new shape.
 - After adding a target, confirm that it can fail: feed it an input that breaks the claim, or break the code once.
 

@@ -3,9 +3,6 @@
     <Project Path="Tests/NT.Blazor.ErrorBoundary.AspNetCore.FuzzTests/NT.Blazor.ErrorBoundary.AspNetCore.FuzzTests.csproj" />
     <Project Path="Tests/NT.Blazor.ErrorBoundary.AspNetCore.PropertyTests/NT.Blazor.ErrorBoundary.AspNetCore.PropertyTests.csproj" />
     <Project Path="Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests.csproj" />
-    <Project Path="Tests/NT.Blazor.ErrorBoundary.AzureMonitor.FuzzTests/NT.Blazor.ErrorBoundary.AzureMonitor.FuzzTests.csproj" />
-    <Project Path="Tests/NT.Blazor.ErrorBoundary.AzureMonitor.PropertyTests/NT.Blazor.ErrorBoundary.AzureMonitor.PropertyTests.csproj" />
-    <Project Path="Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests.csproj" />
     <Project Path="Tests/NT.Blazor.ErrorBoundary.EndToEnd.Tests/NT.Blazor.ErrorBoundary.EndToEnd.Tests.csproj" />
     <Project Path="Tests/NT.Blazor.ErrorBoundary.PropertyTests/NT.Blazor.ErrorBoundary.PropertyTests.csproj" />
     <Project Path="Tests/NT.Blazor.ErrorBoundary.Tests/NT.Blazor.ErrorBoundary.Tests.csproj" />
@@ -14,7 +11,6 @@
     <Project Path="samples/NT.Blazor.ErrorBoundary.Sample.Client/NT.Blazor.ErrorBoundary.Sample.Client.csproj" />
     <Project Path="samples/NT.Blazor.ErrorBoundary.Sample/NT.Blazor.ErrorBoundary.Sample.csproj" />
   </Folder>
-  <Project Path="NT.Blazor.ErrorBoundary.AzureMonitor/NT.Blazor.ErrorBoundary.AzureMonitor.csproj" />
   <Project Path="NT.Blazor.ErrorBoundary/NT.Blazor.ErrorBoundary.csproj" />
   <Project Path="NT.Blazor.ErrorBoundary.AspNetCore/NT.Blazor.ErrorBoundary.AspNetCore.csproj" />
 </Solution>
