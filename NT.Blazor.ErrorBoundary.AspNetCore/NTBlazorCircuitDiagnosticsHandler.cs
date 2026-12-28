@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore;
 
-internal sealed class NTBlazorCircuitDiagnosticsHandler(ILogger<NTBlazorCircuitDiagnosticsHandler> _logger, NTBlazorCircuitContext _context, INTBlazorErrorBoundaryExporter? _exporter = null) : CircuitHandler {
+internal sealed class NTBlazorCircuitDiagnosticsHandler(ILogger<NTBlazorCircuitDiagnosticsHandler> _logger, NTBlazorCircuitContext _context) : CircuitHandler {
     // Opens and closes are not logged: they are high-volume, and ASP.NET Core's circuit metrics already count them.
     // The ID is still recorded so server-rendered error logs carry it.
     public override Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken) {
@@ -28,6 +28,5 @@ internal sealed class NTBlazorCircuitDiagnosticsHandler(ILogger<NTBlazorCircuitD
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal) { ["aspnetcore.components.circuit.id"] = circuitId };
         var eventId = isUp ? NTBlazorLog.CircuitConnectionUp : NTBlazorLog.CircuitConnectionDown;
         NTBlazorLog.WriteEvent(_logger, isUp ? LogLevel.Information : LogLevel.Warning, eventId, fields, isUp ? "Blazor circuit {aspnetcore.components.circuit.id} connection up" : "Blazor circuit {aspnetcore.components.circuit.id} connection down");
-        NTBlazorLog.Export(_logger, _exporter, target => target.ExportEvent(eventId.Name!, DateTimeOffset.UtcNow, fields));
     }
 }

@@ -36,7 +36,7 @@ Version 3.0 logs browser exceptions the OpenTelemetry way by default and removes
 
 Browser errors leave the `exceptions` table unless you do this.
 
-1. If the host uses `NT.Blazor.ErrorBoundary.AzureMonitor`, remove the package and the `AddNTBlazorErrorBoundaryAzureMonitor` call. There is no 3.0 version of it.
+1. If the host uses `NT.Blazor.ErrorBoundary.AzureMonitor`, remove the package and the `AddNTBlazorErrorBoundaryAzureMonitor` call. There is no 3.0 version of it. An app that keeps the 2.x add-on with 3.0 still builds, but fails at startup with a `TypeLoadException` for `INTBlazorErrorBoundaryExporter`.
 2. Set `BrowserExceptions` to `DotNetException` and turn off `EnableTraceBasedLogsSampler`, as shown in [Azure Monitor and Application Insights](#azure-monitor-and-application-insights).
 3. Move the add-on's options to the distro:
 
@@ -66,6 +66,12 @@ Browser exceptions no longer carry an exception object, and their attributes hav
 - `NavigationStalled` and `ReconnectFailed` events keep the `blazor.exception.*` names, and server-rendered exceptions are logged as before.
 - The log message now ends with the exception's type and message, such as `TypeError: x is undefined`, instead of the type alone. The console logger no longer prints the browser's stack trace.
 - To keep the 2.x format, for example for a logging provider that reads only the exception object, set [`DotNetException`](#browser-exception-format).
+
+### Removed names
+
+| Removed | Use instead |
+| --- | --- |
+| `INTBlazorErrorBoundaryExporter` | An `ILoggerProvider` or an OpenTelemetry log processor. See [Sending errors to another backend](#sending-errors-to-another-backend). |
 
 `blazor.error.fingerprint` does not change in this version, so existing errors keep their identity.
 
@@ -389,7 +395,7 @@ The exception is still reported before the custom fallback renders. Avoid displa
 
 Replace the reporter only to change where errors go. Your reporter then takes over everything the built-in one does:
 
-- Server: the log entry and its fields (including `blazor.error.fingerprint` and the circuit ID), the `blazor.errors` metric, and the call to `INTBlazorErrorBoundaryExporter`.
+- Server: the log entry and its fields (including `blazor.error.fingerprint` and the circuit ID), and the `blazor.errors` metric.
 - Client: the HTTP upload, `keepalive`, the browser retry queue, and the browser navigation context.
 - Both: `FilterReport` and `MaxReportFieldLength`, which only the built-in reporters apply.
 
@@ -589,11 +595,7 @@ The integration tests use the real OpenTelemetry SDK with in-memory exporters to
 
 ### Sending errors to another backend
 
-Every error and event goes through `ILogger`, so an `ILoggerProvider` or an OpenTelemetry log processor can send them anywhere. Handle entries whose category starts with `NT.Blazor.ErrorBoundary`; each carries the attributes in [Log fields](#log-fields).
-
-> **Deprecated.** Version 3.0 removes `INTBlazorErrorBoundaryExporter`, described below. Use one of the options above in new code.
-
-To deliver errors somewhere directly as well as logging them, register one `INTBlazorErrorBoundaryExporter` singleton in the server project. The package calls `ExportException` for every server-rendered exception and accepted browser exception report, and `ExportEvent` for every event in the event table above. Each call carries the same attributes that are logged, after `FilterReport` and truncation. The calls run on the reporting thread, so queue the work and send it in the background. If an exporter throws, a warning is logged and the error is still logged and answered normally. Only the last registered exporter is used. To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
+Every error and event goes through `ILogger`, so an `ILoggerProvider` or an OpenTelemetry log processor can send them anywhere. Handle entries whose category starts with `NT.Blazor.ErrorBoundary`; each carries the attributes in [Log fields](#log-fields). To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
 
 ### Azure Monitor and Application Insights
 
@@ -724,8 +726,6 @@ nt-blazor-error-boundary.js
     -> MapNTBlazorErrorBoundaryTelemetry
     -> ILogger
 ```
-
-On the server, each `ILogger` step also passes the error to the registered `INTBlazorErrorBoundaryExporter`, if there is one.
 
 ## Detect stalled interactive navigation
 

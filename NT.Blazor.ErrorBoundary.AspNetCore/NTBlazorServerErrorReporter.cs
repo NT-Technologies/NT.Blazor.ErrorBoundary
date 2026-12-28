@@ -5,7 +5,7 @@ using NT.Blazor.ErrorBoundary.Services;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore;
 
-internal sealed class NTBlazorServerErrorReporter(ILogger<NTBlazorServerErrorReporter> _logger, IOptions<NTBlazorErrorBoundaryHttpClientOptions> _options, NTBlazorCircuitContext _circuit, INTBlazorErrorBoundaryExporter? _exporter = null) : INTBlazorErrorReporter {
+internal sealed class NTBlazorServerErrorReporter(ILogger<NTBlazorServerErrorReporter> _logger, IOptions<NTBlazorErrorBoundaryHttpClientOptions> _options, NTBlazorCircuitContext _circuit) : INTBlazorErrorReporter {
     public Task ReportAsync(Exception exception, NTBlazorErrorBoundaryContext context, CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(exception);
         ArgumentNullException.ThrowIfNull(context);
@@ -23,9 +23,7 @@ internal sealed class NTBlazorServerErrorReporter(ILogger<NTBlazorServerErrorRep
         }
 
         if (filtered is not null) {
-            var fields = CreateFields(filtered);
-            NTBlazorLog.Write(_logger, LogLevel.Error, exception, fields, "Unhandled Blazor component exception caught by {blazor.boundary.name}");
-            NTBlazorLog.Export(_logger, _exporter, target => target.ExportException(filtered, fields));
+            NTBlazorLog.Write(_logger, LogLevel.Error, exception, CreateFields(filtered), "Unhandled Blazor component exception caught by {blazor.boundary.name}");
             NTBlazorErrorBoundaryTelemetry.RecordServerError(filtered.ReportKind, filtered.BoundaryName);
         }
 
