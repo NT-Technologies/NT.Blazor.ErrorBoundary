@@ -3,7 +3,7 @@
 ## Project Structure
 - `NT.Blazor.ErrorBoundary/`: Razor class library with the reusable boundary component, reporting contracts, DTOs, and client-side HTTP reporter.
 - `NT.Blazor.ErrorBoundary.AspNetCore/`: ASP.NET Core host integration for server logging and telemetry endpoint mapping.
-- `NT.Blazor.ErrorBoundary.AzureMonitor/`: optional add-on that sends every error and event to Application Insights as native envelopes through `INTBlazorErrorBoundaryExporter`, and keeps the same log categories out of the OpenTelemetry log pipeline.
+- `NT.Blazor.ErrorBoundary.AzureMonitor/`: optional add-on, deprecated and removed in 3.0, that sends every error and event to Application Insights as native envelopes through `INTBlazorErrorBoundaryExporter`, and keeps the same log categories out of the OpenTelemetry log pipeline.
 - `Tests/NT.Blazor.ErrorBoundary.Tests/`: xUnit and bUnit coverage for the component, reporters, and endpoint logging.
 - `Tests/NT.Blazor.ErrorBoundary.AspNetCore.Tests/`: endpoint, server reporter, circuit, metrics, and OpenTelemetry coverage.
 - `Tests/NT.Blazor.ErrorBoundary.AzureMonitor.Tests/`: stack parsing, envelope, sender, and endpoint coverage for the Azure Monitor add-on.
@@ -21,6 +21,7 @@
 - Report errors through `ILogger` or configurable `HttpClient`; do not depend directly on Application Insights SDKs. The one exception is `NT.Blazor.ErrorBoundary.AzureMonitor`, which posts Application Insights envelopes over HTTP because the Azure Monitor exporter can only describe exceptions from thrown .NET objects and drops logs from sampled-out traces; it references only `Azure.Core` (for `TokenCredential`) and `OpenTelemetry` (for `SuppressInstrumentationScope`), and the core and ASP.NET Core packages must not depend on it.
 - Attach server log fields to the log entry through `NTBlazorLog`, not `BeginScope`, and pass every logged exception and event to an optional `INTBlazorErrorBoundaryExporter` alongside the log: the Azure Monitor distro drops scopes by default, and its exporter maps `enduser.id`, `microsoft.session.id`, `user_agent.original`, and `microsoft.custom_event.name` only from entry attributes. Log non-exception signals with `NTBlazorLog.WriteEvent`.
 - Name log fields, metric attributes, and event names with OpenTelemetry semantic conventions where one exists and the `blazor.*` namespace otherwise. Write `session.id` with `microsoft.session.id` and `user.id` with `enduser.id`, because the Azure Monitor exporter maps only the second name of each pair.
+- Log browser exceptions as `BrowserExceptionFormat` says: an exception object with `blazor.exception.*` attributes, or `exception.*` attributes with no object. Never write both, because exporters add their own `exception.*` attributes from the object.
 - Error UI must render generic fallback content by default. Exception details may render only when explicitly enabled or in development-only mode.
 - Blazor components must keep markup in `.razor`, logic in `.razor.cs`, and styles in `.razor.scss`.
 
