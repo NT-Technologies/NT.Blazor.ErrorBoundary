@@ -1,11 +1,15 @@
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore.Tests.AspNetCore;
 
 internal sealed class TestLoggerProvider : ILoggerProvider, ISupportExternalScope {
     private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
 
-    public List<TestLogEntry> Entries { get; } = [];
+    // The host still logs the end of a request while the test reads the entries, so reads get a copy.
+    private readonly ConcurrentQueue<TestLogEntry> _entries = new();
+
+    public List<TestLogEntry> Entries => [.. _entries];
 
     public ILogger CreateLogger(string categoryName) => new TestLogger(categoryName, this);
 
@@ -30,7 +34,7 @@ internal sealed class TestLoggerProvider : ILoggerProvider, ISupportExternalScop
             var scopes = new List<object?>();
             provider._scopeProvider.ForEachScope((scope, stateList) => stateList.Add(scope), scopes);
 
-            provider.Entries.Add(new TestLogEntry(
+            provider._entries.Enqueue(new TestLogEntry(
                 categoryName,
                 logLevel,
                 eventId,

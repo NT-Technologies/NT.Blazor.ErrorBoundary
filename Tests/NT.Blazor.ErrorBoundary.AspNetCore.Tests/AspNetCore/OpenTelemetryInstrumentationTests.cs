@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NT.Blazor.ErrorBoundary.Services;
 using NT.Blazor.ErrorBoundary.Models;
+using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using System.Diagnostics;
@@ -13,17 +14,16 @@ namespace NT.Blazor.ErrorBoundary.AspNetCore.Tests.AspNetCore;
 // The host only configures exporters; AddNTBlazorErrorBoundaryServerLogging adds the meter and activity source itself.
 public sealed class OpenTelemetryInstrumentationTests {
     [Fact]
-    public void HostTracing_ExportsReportSpanUnderPageTraceWithoutExtraRegistration() {
-        var spans = new List<Activity>();
-        using var provider = CreateServices(otel => otel.WithTracing(tracing => tracing.AddInMemoryExporter(spans)));
+    public async Task HostTracing_ExportsReportSpanUnderPageTraceWithoutExtraRegistration() {
+        var traceId = ActivityTraceId.CreateRandom();
+        var exporter = new TestActivityExporter(traceId, ActivityKind.Internal);
+        using var provider = CreateServices(otel => otel.WithTracing(tracing => tracing.AddProcessor(new SimpleActivityExportProcessor(exporter))));
         provider.GetRequiredService<TracerProvider>();
         var logs = new TestLoggerProvider();
-        // A trace ID of this test's own, because parallel tests share the activity source and export into this provider too.
-        var traceId = ActivityTraceId.CreateRandom();
 
         NTBlazorErrorBoundaryAspNetCoreExtensions.LogClientReport(logs.CreateLogger("test"), Report(traceId), new DefaultHttpContext());
 
-        var span = Assert.Single(spans, span => span.TraceId == traceId);
+        var span = await exporter.ExportedActivity.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         Assert.Equal("blazor.client_report", span.OperationName);
         Assert.Equal("fedcba0987654321", span.ParentSpanId.ToString());
         Assert.Equal(span.TraceId.ToString(), Assert.Single(logs.Entries).TraceId);
