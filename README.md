@@ -38,6 +38,7 @@ Version 2.1 needs no code changes, but it changes how JavaScript errors are iden
 - **Existing JavaScript errors appear once as new.** The type is part of `blazor.error.fingerprint`, so their fingerprints change with this version, as do their problem IDs in Application Insights when the Azure Monitor add-on sends them. Expect them in the workbook's list of new errors after you deploy, and update any alert or query that names a fingerprint, or that matches the old types or messages. Fingerprints of .NET errors do not change.
 - **Browser exceptions can be logged as standard OpenTelemetry attributes.** This is optional in 2.1 and becomes the default in 3.0. See [Browser exception format](#browser-exception-format).
 - **`NT.Blazor.ErrorBoundary.AzureMonitor` is deprecated.** It keeps working in 2.x, and 3.0 removes it. See [Azure Monitor and Application Insights](#azure-monitor-and-application-insights).
+- **`INTBlazorErrorBoundaryExporter` is deprecated.** It keeps working in 2.x without a compiler warning, and 3.0 removes it. Use an `ILoggerProvider` or an OpenTelemetry log processor instead. See [Sending errors to another backend](#sending-errors-to-another-backend).
 
 ## Upgrading from 1.x
 
@@ -352,7 +353,7 @@ Replace the reporter only to change where errors go. Your reporter then takes ov
 - Client: the HTTP upload, `keepalive`, the browser retry queue, and the browser navigation context.
 - Both: `FilterReport` and `MaxReportFieldLength`, which only the built-in reporters apply.
 
-The registration calls still do their other work: the report path, the exception-detail environment, the circuit handler, and, on the client, forwarding of exceptions that no boundary catches. To send errors to a second destination and keep the log, register an [`INTBlazorErrorBoundaryExporter`](#sending-errors-to-another-backend) instead. To redact or drop reports, use [`FilterReport`](#securing-the-telemetry-endpoint).
+The registration calls still do their other work: the report path, the exception-detail environment, the circuit handler, and, on the client, forwarding of exceptions that no boundary catches. To send errors to a second destination and keep the log, add a logging provider or an OpenTelemetry log processor instead, as described in [Sending errors to another backend](#sending-errors-to-another-backend). To redact or drop reports, use [`FilterReport`](#securing-the-telemetry-endpoint).
 
 `ReportAsync` receives the exception and an `NTBlazorErrorBoundaryContext`:
 
@@ -547,6 +548,10 @@ The server package records the counter `blazor.errors` (unit `{error}`) on the m
 The integration tests use the real OpenTelemetry SDK with in-memory exporters to verify field export without scopes, exception data, trace correlation, and that the report span and counter reach a host pipeline with no package-specific registration.
 
 ### Sending errors to another backend
+
+Every error and event goes through `ILogger`, so an `ILoggerProvider` or an OpenTelemetry log processor can send them anywhere. Handle entries whose category starts with `NT.Blazor.ErrorBoundary`; each carries the attributes in [Log fields](#log-fields).
+
+> **Deprecated.** Version 3.0 removes `INTBlazorErrorBoundaryExporter`, described below. Use one of the options above in new code.
 
 To deliver errors somewhere directly as well as logging them, register one `INTBlazorErrorBoundaryExporter` singleton in the server project. The package calls `ExportException` for every server-rendered exception and accepted browser exception report, and `ExportEvent` for every event in the event table above. Each call carries the same attributes that are logged, after `FilterReport` and truncation. The calls run on the reporting thread, so queue the work and send it in the background. If an exporter throws, a warning is logged and the error is still logged and answered normally. Only the last registered exporter is used. `NT.Blazor.ErrorBoundary.AzureMonitor` is an exporter. To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
 

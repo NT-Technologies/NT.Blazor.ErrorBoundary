@@ -7,6 +7,10 @@ namespace NT.Blazor.ErrorBoundary.AspNetCore;
 /// for example to send browser exceptions as native exceptions or to keep them out of log sampling. Called in addition to logging, on the thread that
 /// reported the error and inside its trace when one is known; implementations must not block.
 /// </summary>
+/// <remarks>
+/// Deprecated: version 3.0 removes this interface. Use an <see cref="Microsoft.Extensions.Logging.ILoggerProvider"/> or an OpenTelemetry log processor instead;
+/// both receive the same errors and events, with the same attributes, from the <c>NT.Blazor.ErrorBoundary</c> log categories.
+/// </remarks>
 public interface INTBlazorErrorBoundaryExporter {
     /// <summary>
     /// Exports a server-rendered exception or a browser exception report.
