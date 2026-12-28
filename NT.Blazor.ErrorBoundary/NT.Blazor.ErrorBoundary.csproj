@@ -33,12 +33,14 @@
     <None Include="wwwroot\nt-blazor-error-boundary.ts" Pack="false" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
-  <!-- Framework packages are pinned per target framework to the lowest version of that major the library supports. -->
+  <!-- Framework packages are pinned per target framework to the lowest version of that major the library supports without a known vulnerability. For .NET 10
+       that is 10.0.16 for Components.Web, whose earlier versions bring in a vulnerable Microsoft.Extensions.Validation (GHSA-rqwp-67g9-2w53), and for the
+       two packages it needs at its own version. Http stays lower, so an app that pins an older one still restores. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
