@@ -22,6 +22,8 @@ public sealed class TelemetryTests(E2EFixture fixture) : E2ETestBase(fixture) {
 
         var log = await Fixture.WaitForLogAsync(e => e.FieldText("blazor.report.kind") == "JavaScriptError" && e.FieldText("blazor.exception.message")?.Contains("sample javascript failure") == true, "JavaScriptError report");
         Assert.Equal("NT.Blazor.ErrorBoundary.ClientReport", log.Category);
+        Assert.Equal("Error", log.FieldText("blazor.exception.type"));
+        Assert.Equal("sample javascript failure", log.FieldText("blazor.exception.message"));
     }
 
     [Fact]

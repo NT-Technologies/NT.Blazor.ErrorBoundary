@@ -456,13 +456,13 @@
         return !previous || now - previous > duplicateWindowMs;
     }
 
-    function reportBrowserIssue(kind: string, message: string, stack: string | null, source: string | null, line: number | null, column: number | null, boundaryName = 'Browser'): void {
+    function reportBrowserIssue(kind: string, message: string, stack: string | null, source: string | null, line: number | null, column: number | null, boundaryName = 'Browser', exceptionType = kind): void {
         void submitReport({
             boundaryName,
             exceptionDetails: stack || message,
             exceptionMessage: message,
             exceptionStackTrace: stack || null,
-            exceptionType: kind,
+            exceptionType,
             isInteractive: true,
             javaScriptColumn: column || null,
             javaScriptLine: line || null,
@@ -471,6 +471,11 @@
             renderMode: 'Browser',
             reportKind: kind,
         });
+    }
+
+    // Scripts can throw any value; the name of one that is not an Error is application data, not a type.
+    function errorType(thrown: unknown): string | undefined {
+        return thrown instanceof Error && thrown.name ? thrown.name : undefined;
     }
 
     function getBlazorResourceUri(target: EventTarget | null): string | null {
@@ -575,11 +580,14 @@
         const error = event.error;
         reportBrowserIssue(
             'JavaScriptError',
-            event.message || error?.message || 'Unknown JavaScript error',
+            // The event's message has a browser-specific prefix such as "Uncaught TypeError: ".
+            (error instanceof Error && error.message) || event.message || 'Unknown JavaScript error',
             error?.stack || null,
             event.filename || null,
             event.lineno || null,
-            event.colno || null);
+            event.colno || null,
+            undefined,
+            errorType(error));
     }, true);
 
     // The event does not bubble from the modal, but capture-phase listeners on ancestors still receive it.
@@ -593,7 +601,7 @@
     window.addEventListener('unhandledrejection', event => {
         const reason = event.reason;
         const message = reason?.message || String(reason || 'Unhandled promise rejection');
-        reportBrowserIssue('JavaScriptUnhandledRejection', message, reason?.stack || null, null, null, null);
+        reportBrowserIssue('JavaScriptUnhandledRejection', message, reason?.stack || null, null, null, null, undefined, errorType(reason));
     });
 
     window.addEventListener('online', () => void flushQueue());

@@ -11,7 +11,7 @@ internal static partial class NTBlazorLog {
     internal static readonly EventId CircuitConnectionDown = new(3, "blazor.circuit.connection_down");
     internal static readonly EventId CircuitConnectionUp = new(4, "blazor.circuit.connection_up");
 
-    internal static void Write(ILogger logger, LogLevel level, Exception exception, Dictionary<string, object?> fields, string template) {
+    internal static void Write(ILogger logger, LogLevel level, Exception? exception, Dictionary<string, object?> fields, string template) {
         Log(logger, level, default, exception, fields, template);
     }
 

@@ -113,6 +113,7 @@ function loadScript({ storage = {}, fetchResult = () => true, traceParent, modal
         MutationObserver: FakeMutationObserver,
         Uint8Array,
         Element: FakeElement,
+        Error,
         ErrorEvent: FakeErrorEvent,
         URL,
         clearTimeout: id => timers.delete(id),
@@ -226,6 +227,51 @@ test('ScriptError_IsReportedAsJavaScriptError', async () => {
     assert.deepEqual(reportKinds(browser), ['JavaScriptError']);
     assert.equal(browser.fetches[0].body.exceptionMessage, 'boom');
     assert.equal(browser.fetches[0].body.javaScriptSource, `${origin}/app.js`);
+});
+
+test('ScriptError_ReportsTheErrorsOwnTypeAndMessage', async () => {
+    const browser = loadScript();
+
+    // Browsers prefix the event's message, so the error's own message is the clean one.
+    browser.dispatch('error', new FakeErrorEvent({ error: new TypeError('x is undefined'), message: 'Uncaught TypeError: x is undefined' }));
+    await settle();
+
+    assert.equal(browser.fetches[0].body.exceptionType, 'TypeError');
+    assert.equal(browser.fetches[0].body.exceptionMessage, 'x is undefined');
+});
+
+// A thrown object's name and message are application data, not an error type, and may not be text. A cross-origin script hides its error.
+for (const [thrown, error, message] of [['Object', { message: { id: 7 }, name: 'Ada Lovelace' }, 'Uncaught #<Object>'], ['Text', 'boom', 'Uncaught boom'], ['CrossOriginError', null, 'Script error.']]) {
+    test(`ScriptError_WithThrown${thrown}_ReportsTheKindAndEventMessage`, async () => {
+        const browser = loadScript();
+
+        browser.dispatch('error', new FakeErrorEvent({ error, message }));
+        await settle();
+
+        assert.equal(browser.fetches[0].body.exceptionType, 'JavaScriptError');
+        assert.equal(browser.fetches[0].body.exceptionMessage, message);
+    });
+}
+
+test('UnhandledRejection_ReportsTheErrorsOwnType', async () => {
+    const browser = loadScript();
+
+    browser.dispatch('unhandledrejection', { reason: new RangeError('out of range') });
+    await settle();
+
+    assert.deepEqual(reportKinds(browser), ['JavaScriptUnhandledRejection']);
+    assert.equal(browser.fetches[0].body.exceptionType, 'RangeError');
+    assert.equal(browser.fetches[0].body.exceptionMessage, 'out of range');
+});
+
+test('UnhandledRejection_WithThrownText_ReportsTheKind', async () => {
+    const browser = loadScript();
+
+    browser.dispatch('unhandledrejection', { reason: 'offline' });
+    await settle();
+
+    assert.equal(browser.fetches[0].body.exceptionType, 'JavaScriptUnhandledRejection');
+    assert.equal(browser.fetches[0].body.exceptionMessage, 'offline');
 });
 
 test('ReportSubmittedDuringQueueFlush_RemainsQueued', async () => {

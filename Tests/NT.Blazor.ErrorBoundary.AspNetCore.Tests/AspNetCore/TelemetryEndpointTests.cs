@@ -6,6 +6,7 @@ using NT.Blazor.ErrorBoundary.Models;
 using NT.Blazor.ErrorBoundary.Services;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore.Tests.AspNetCore;
 
@@ -82,6 +83,20 @@ public sealed class TelemetryEndpointTests {
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    // Found by the client_report fuzz target: both bodies made the endpoint throw and answer 500.
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    public async Task NullBreadcrumbs_Returns204AndLogsReportWithoutThem(string breadcrumbs) {
+        await using var host = await StartAsync();
+        using var content = new StringContent($$"""{"reportKind":"Exception","occurredAtUtc":"2026-11-06T12:00:00Z","breadcrumbs":{{breadcrumbs}}}""", Encoding.UTF8, "application/json");
+
+        using var response = await host.Client.PostAsync("/api/errors", content, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("[]", Assert.Single(host.ClientEntries).Values["blazor.navigation.breadcrumbs"]);
+    }
+
     [Fact]
     public async Task FilterReturnsNull_Returns204WithoutLogging() {
         await using var host = await StartAsync(options => options.FilterReport = _ => null);
@@ -125,6 +140,62 @@ public sealed class TelemetryEndpointTests {
         Assert.Equal("original message", exception.Message);
         Assert.Equal("at Original.Method()", exception.StackTrace);
         Assert.Equal("System.Exception: original message\n at Original.Method()", exception.ToString());
+    }
+
+    [Fact]
+    public async Task AttributesFormat_LogsStandardExceptionAttributesWithoutExceptionObject() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+
+        using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
+
+        var entry = Assert.Single(host.ClientEntries);
+        Assert.Null(entry.Exception);
+        Assert.Equal("System.Exception", entry.Values["exception.type"]);
+        Assert.Equal("original message", entry.Values["exception.message"]);
+        // The full text, with any inner exceptions, is the .NET representation of a stack trace.
+        Assert.Equal("System.Exception: original message\n at Original.Method()", entry.Values["exception.stacktrace"]);
+        Assert.DoesNotContain(entry.Values.Keys, key => key.StartsWith("blazor.exception.", StringComparison.Ordinal));
+        Assert.Equal("Blazor client report Exception caught by Boundary: System.Exception: original message", entry.Message);
+    }
+
+    [Fact]
+    public async Task AttributesFormat_ReportWithoutStack_OmitsStackTrace() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+
+        using var response = await host.Client.PostAsJsonAsync("/api/errors", Report() with { ExceptionDetails = "original message", ExceptionStackTrace = null }, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("exception.stacktrace", Assert.Single(host.ClientEntries).Values.Keys);
+    }
+
+    [Fact]
+    public async Task AttributesFormat_ReportWithoutType_UsesReportKind() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+
+        using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.JavaScriptError) with { ExceptionType = null }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(NTBlazorReportKinds.JavaScriptError, Assert.Single(host.ClientEntries).Values["exception.type"]);
+    }
+
+    [Fact]
+    public async Task DefaultFormat_LogsNoStandardExceptionAttributes() {
+        await using var host = await StartAsync();
+
+        using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
+
+        // Exporters add exception.* from the exception object, so logging them too would send each one twice.
+        Assert.DoesNotContain(Assert.Single(host.ClientEntries).Values.Keys, key => key.StartsWith("exception.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AttributesFormat_LeavesEventsUnchanged() {
+        await using var standard = await StartAsync();
+        await using var attributes = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+
+        using var first = await standard.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.NavigationStalled), TestContext.Current.CancellationToken);
+        using var second = await attributes.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.NavigationStalled), TestContext.Current.CancellationToken);
+
+        // State holds only the fields this package logs; Values adds the host's scopes, whose request and span IDs differ per request.
+        Assert.Equal((IEnumerable<KeyValuePair<string, object?>>)Assert.Single(standard.ClientEntries).State!, (IEnumerable<KeyValuePair<string, object?>>)Assert.Single(attributes.ClientEntries).State!);
     }
 
     [Theory]
@@ -217,7 +288,7 @@ public sealed class TelemetryEndpointTests {
         TraceParent = traceParent
     };
 
-    private static async Task<TestHost> StartAsync(Action<NTBlazorErrorBoundaryHttpClientOptions>? configure = null) {
+    private static async Task<TestHost> StartAsync(Action<NTBlazorErrorBoundaryHttpClientOptions>? configure = null, BrowserExceptionFormat? browserExceptions = null) {
         var logs = new TestLoggerProvider();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -227,6 +298,10 @@ public sealed class TelemetryEndpointTests {
         builder.Services.AddSingleton<TimeProvider>(new FixedTimeProvider(Now));
         if (configure is not null) {
             builder.Services.Configure(configure);
+        }
+
+        if (browserExceptions is { } format) {
+            builder.Services.Configure<NTBlazorErrorLoggingOptions>(options => options.BrowserExceptions = format);
         }
 
         var app = builder.Build();

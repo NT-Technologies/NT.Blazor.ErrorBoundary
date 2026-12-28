@@ -98,7 +98,8 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             OriginUri = RemoveQueryAndFragment(report.OriginUri),
             TargetUri = RemoveQueryAndFragment(report.TargetUri),
             Uri = RemoveQueryAndFragment(report.Uri),
-            Breadcrumbs = [.. report.Breadcrumbs.Select(breadcrumb => breadcrumb with { TargetUri = RemoveQueryAndFragment(breadcrumb.TargetUri), Uri = RemoveQueryAndFragment(breadcrumb.Uri) })]
+            // The JSON can carry a null list or null items whatever the declared type says; losing them must not lose the report.
+            Breadcrumbs = [.. (report.Breadcrumbs ?? []).OfType<NTBlazorBreadcrumb>().Select(breadcrumb => breadcrumb with { TargetUri = RemoveQueryAndFragment(breadcrumb.TargetUri), Uri = RemoveQueryAndFragment(breadcrumb.Uri) })]
         }).WithTruncatedFields(options.MaxReportFieldLength);
         NTBlazorErrorReport? filtered;
         try {
@@ -133,28 +134,30 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             ? NTBlazorErrorBoundaryTelemetry.Source.StartActivity("blazor.client_report", ActivityKind.Internal, page)
                 ?? new Activity("blazor.client_report").SetParentId(page.TraceId, page.SpanId, page.TraceFlags).Start()
             : null;
-        var fields = CreateFields(report, httpContext);
-        const string Template = "Blazor client report {blazor.report.kind} caught by {blazor.boundary.name}: {blazor.exception.type}";
         // Signals without a browser exception become events instead of exceptions.
         var eventId = report.ReportKind switch {
             NTBlazorReportKinds.NavigationStalled => NTBlazorLog.NavigationStalled,
             NTBlazorReportKinds.ReconnectFailed => NTBlazorLog.ReconnectFailed,
             _ => (EventId?)null
         };
+        var asAttributes = eventId is null && httpContext.RequestServices?.GetService<IOptions<NTBlazorErrorLoggingOptions>>()?.Value.BrowserExceptions == BrowserExceptionFormat.Attributes;
+        var fields = CreateFields(report, httpContext, asAttributes);
+        // Without an exception object, the message is the only text plain loggers such as the console show, so it carries the exception's message.
+        var template = "Blazor client report {blazor.report.kind} caught by {blazor.boundary.name}: " + (asAttributes ? "{exception.type}: {exception.message}" : "{blazor.exception.type}");
         var exporter = httpContext.RequestServices?.GetService<INTBlazorErrorBoundaryExporter>();
         if (eventId is { } signal) {
-            NTBlazorLog.WriteEvent(logger, LogLevel.Error, signal, fields, Template);
+            NTBlazorLog.WriteEvent(logger, LogLevel.Error, signal, fields, template);
             NTBlazorLog.Export(logger, exporter, target => target.ExportEvent(signal.Name!, report.OccurredAtUtc, fields));
         }
         else {
-            NTBlazorLog.Write(logger, LogLevel.Error, new ClientBlazorErrorReportException(report), fields, Template);
+            NTBlazorLog.Write(logger, LogLevel.Error, asAttributes ? null : new ClientBlazorErrorReportException(report), fields, template);
             NTBlazorLog.Export(logger, exporter, target => target.ExportException(report, fields));
         }
 
         NTBlazorErrorBoundaryTelemetry.RecordClientError(report.ReportKind);
     }
 
-    private static Dictionary<string, object?> CreateFields(NTBlazorErrorReport report, HttpContext httpContext) {
+    private static Dictionary<string, object?> CreateFields(NTBlazorErrorReport report, HttpContext httpContext, bool asAttributes) {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal) {
             ["blazor.boundary.name"] = report.BoundaryName,
             ["blazor.app.version"] = report.ApplicationVersion,
@@ -162,10 +165,6 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             ["blazor.error.fingerprint"] = NTBlazorErrorFingerprint.Compute(report),
             ["blazor.error.occurred_at"] = report.OccurredAtUtc,
             ["blazor.error.reference_id"] = report.ReferenceId,
-            ["blazor.exception.details"] = report.ExceptionDetails,
-            ["blazor.exception.message"] = report.ExceptionMessage,
-            ["blazor.exception.stacktrace"] = report.ExceptionStackTrace,
-            ["blazor.exception.type"] = report.ExceptionType,
             ["blazor.interactive"] = report.IsInteractive,
             ["blazor.navigation.breadcrumbs"] = JsonSerializer.Serialize(report.Breadcrumbs),
             ["blazor.navigation.id"] = report.NavigationId,
@@ -185,6 +184,21 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             ["session.id"] = report.ClientSessionId,
             ["microsoft.session.id"] = report.ClientSessionId
         };
+
+        if (asAttributes) {
+            fields["exception.type"] = report.ExceptionType ?? report.ReportKind;
+            fields["exception.message"] = report.ExceptionMessage;
+            if (!string.IsNullOrEmpty(report.ExceptionStackTrace)) {
+                // The details are the full exception text with inner exceptions, which is how OpenTelemetry represents a .NET stack trace.
+                fields["exception.stacktrace"] = report.ExceptionDetails ?? report.ExceptionStackTrace;
+            }
+        }
+        else {
+            fields["blazor.exception.details"] = report.ExceptionDetails;
+            fields["blazor.exception.message"] = report.ExceptionMessage;
+            fields["blazor.exception.stacktrace"] = report.ExceptionStackTrace;
+            fields["blazor.exception.type"] = report.ExceptionType;
+        }
 
         // A blank NameIdentifier must not hide a usable sub claim.
         var userId = new[] { ClaimTypes.NameIdentifier, "sub" }.Select(httpContext.User.FindFirstValue).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));

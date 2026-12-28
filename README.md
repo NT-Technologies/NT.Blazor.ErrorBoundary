@@ -8,7 +8,7 @@ Reusable Blazor error-boundary reporting with a WebAssembly-safe core package, a
 | --- | --- |
 | `NT.Blazor.ErrorBoundary` | The `NTErrorBoundary` component, shared reporting contracts, and HTTP reporting from Blazor WebAssembly. |
 | `NT.Blazor.ErrorBoundary.AspNetCore` | Direct server-side exception logging and an ASP.NET Core endpoint that receives WebAssembly error reports. |
-| `NT.Blazor.ErrorBoundary.AzureMonitor` | Optional. Sends every error and event to Application Insights directly, as native exceptions the Failures view groups and as custom events, unaffected by trace sampling. See [Why the add-on](#why-the-add-on). |
+| `NT.Blazor.ErrorBoundary.AzureMonitor` | Optional and deprecated: version 3.0 removes it. Sends every error and event to Application Insights directly, as native exceptions the Failures view groups and as custom events, unaffected by trace sampling. See [Why the add-on](#why-the-add-on). |
 
 All packages target .NET 10 and .NET 11. The ASP.NET Core package depends on the core package, so installing it in a server project provides both. Install the core package directly in a separate `.Client` or standalone WebAssembly project.
 
@@ -28,6 +28,17 @@ dotnet add package NT.Blazor.ErrorBoundary
 | Interactive WebAssembly | Register server logging and map the telemetry endpoint. | Register the HTTP reporter. |
 | Interactive Auto | Register server logging and map the telemetry endpoint. | Register the HTTP reporter so the same boundary continues working after WebAssembly activation. |
 | Standalone WebAssembly | The separate ASP.NET Core API registers server logging and maps the endpoint. | Register the HTTP reporter with the API URI. |
+
+## Upgrading to 2.1
+
+Version 2.1 needs no code changes, but it changes how JavaScript errors are identified.
+
+- **JavaScript errors report their own type.** `blazor.exception.type` is now the error's name, such as `TypeError`, for `JavaScriptError` and `JavaScriptUnhandledRejection` reports. Before, it repeated the report kind, which is still in `blazor.report.kind`. A thrown value that is not an `Error` keeps the report kind as its type.
+- **JavaScript error messages lose the browser's prefix**, for example `x is undefined` instead of `Uncaught TypeError: x is undefined`.
+- **Existing JavaScript errors appear once as new.** The type is part of `blazor.error.fingerprint`, so their fingerprints change with this version, as do their problem IDs in Application Insights when the Azure Monitor add-on sends them. Expect them in the workbook's list of new errors after you deploy, and update any alert or query that names a fingerprint, or that matches the old types or messages. Fingerprints of .NET errors do not change.
+- **Browser exceptions can be logged as standard OpenTelemetry attributes.** This is optional in 2.1 and becomes the default in 3.0. See [Browser exception format](#browser-exception-format).
+- **`NT.Blazor.ErrorBoundary.AzureMonitor` is deprecated.** It keeps working in 2.x, and 3.0 removes it. See [Azure Monitor and Application Insights](#azure-monitor-and-application-insights).
+- **`INTBlazorErrorBoundaryExporter` is deprecated.** It keeps working in 2.x without a compiler warning, and 3.0 removes it. Use an `ILoggerProvider` or an OpenTelemetry log processor instead. See [Sending errors to another backend](#sending-errors-to-another-backend).
 
 ## Upgrading from 1.x
 
@@ -342,7 +353,7 @@ Replace the reporter only to change where errors go. Your reporter then takes ov
 - Client: the HTTP upload, `keepalive`, the browser retry queue, and the browser navigation context.
 - Both: `FilterReport` and `MaxReportFieldLength`, which only the built-in reporters apply.
 
-The registration calls still do their other work: the report path, the exception-detail environment, the circuit handler, and, on the client, forwarding of exceptions that no boundary catches. To send errors to a second destination and keep the log, register an [`INTBlazorErrorBoundaryExporter`](#sending-errors-to-another-backend) instead. To redact or drop reports, use [`FilterReport`](#securing-the-telemetry-endpoint).
+The registration calls still do their other work: the report path, the exception-detail environment, the circuit handler, and, on the client, forwarding of exceptions that no boundary catches. To send errors to a second destination and keep the log, add a logging provider or an OpenTelemetry log processor instead, as described in [Sending errors to another backend](#sending-errors-to-another-backend). To redact or drop reports, use [`FilterReport`](#securing-the-telemetry-endpoint).
 
 `ReportAsync` receives the exception and an `NTBlazorErrorBoundaryContext`:
 
@@ -490,7 +501,7 @@ Each version is read from that app's entry assembly: its informational version, 
 
 The session and user values are written under two names because the Azure Monitor exporter reads only `microsoft.session.id` and `enduser.id`, while OpenTelemetry's conventions use `session.id` and `user.id`. The URL fields (`url.full`, `blazor.navigation.origin_url`, `blazor.navigation.target_url`, breadcrumbs, and `code.file.path`) are sent and logged without query strings or fragments; the server removes them from server-rendered errors, and the browser script and HTTP reporter remove them before sending. The endpoint removes them from every browser report it receives as well, before applying `FilterReport` and logging. Exception messages and stack traces are logged as reported and can contain full URLs, for example a failed request's URL with an access token in its query string. Scrub them with [`FilterReport`](#securing-the-telemetry-endpoint) if that matters for your app. String fields are truncated to `MaxReportFieldLength`.
 
-`JavaScriptError`, `JavaScriptUnhandledRejection`, `ResourceLoadFailed`, and WebAssembly `Exception` reports are logged at `Error` with an exception. Browser exceptions are logged as `ClientBlazorErrorReportException`, whose `Message`, `StackTrace`, and `ToString()` return the original values; exporters that read those members, including OTLP's `exception.message` and `exception.stacktrace`, carry the original data, while `exception.type` is the wrapper's name and the original type is in `blazor.exception.type`.
+`JavaScriptError`, `JavaScriptUnhandledRejection`, `ResourceLoadFailed`, and WebAssembly `Exception` reports are logged at `Error` with an exception. Browser exceptions are logged as `ClientBlazorErrorReportException`, whose `Message`, `StackTrace`, and `ToString()` return the original values; exporters that read those members, including OTLP's `exception.message` and `exception.stacktrace`, carry the original data, while `exception.type` is the wrapper's name and the original type is in `blazor.exception.type`. To send the original type as `exception.type`, change the [browser exception format](#browser-exception-format).
 
 `NavigationStalled` and `ReconnectFailed` describe a condition rather than a thrown error, so they are logged at `Error` without an exception, as events. Blazor Server circuit connection changes are logged the same way, at `Warning` (connection down) or `Information` (connection up), with `aspnetcore.components.circuit.id`. Each event's `EventId` name, which OpenTelemetry exporters send as the log's event name, is also written to `microsoft.custom_event.name`, which Azure Monitor turns into a `customEvents` row:
 
@@ -503,6 +514,25 @@ The session and user values are written under two names because the Azure Monito
 `blazor.error.fingerprint` is a 16-character hexadecimal key for grouping occurrences of the same error. It hashes the report kind, the exception type, and the top five stack frames after removing file paths, line and column numbers, URL origins, query strings, and native offsets, so it stays the same across hosts and cache-busting URLs. It also stays the same across builds: content hashes in bundled file names (such as `blazor.web.xmryko9e6j.js`) and the numbers the C# compiler gives async state machines, lambdas, closures, and local functions (such as `<Load>d__5` or `<>c__DisplayClass0_0`) are removed, because they change whenever unrelated code does. When a stack has no frames, the exception message is hashed instead.
 
 The HTTP reporter treats network and non-success response failures as reporting failures, logs a warning, and does not rethrow them into the component tree. Cancellation requested by the caller is preserved.
+
+### Browser exception format
+
+By default, a browser exception is logged with a .NET exception object, whose .NET type hides the original one from OpenTelemetry backends. Unless the host uses the Azure Monitor exporter, log browser exceptions as standard [OpenTelemetry exception attributes](https://opentelemetry.io/docs/specs/semconv/exceptions/exceptions-logs/) instead:
+
+```csharp
+builder.Services.Configure<NTBlazorErrorLoggingOptions>(options =>
+    options.BrowserExceptions = BrowserExceptionFormat.Attributes);
+```
+
+| | `DotNetException` (default) | `Attributes` |
+| --- | --- | --- |
+| Exception object | `ClientBlazorErrorReportException` | None |
+| Original values | `blazor.exception.type`, `.message`, `.stacktrace`, `.details` | `exception.type`, `exception.message`, `exception.stacktrace` |
+| `exception.type` over OTLP | `ClientBlazorErrorReportException` | The original type, such as `TypeError` |
+| Azure Monitor exporter | `exceptions` table | `traces` table |
+| Console logger | Message and stack trace | Message only |
+
+`exception.stacktrace` is the full exception text, including inner exceptions, and is left out when the browser sent no stack. Server-rendered exceptions and events are logged the same way in both formats. `Attributes` becomes the default in version 3.0; hosts that use the Azure Monitor exporter should set `DotNetException` explicitly before then.
 
 ### Metrics
 
@@ -519,9 +549,15 @@ The integration tests use the real OpenTelemetry SDK with in-memory exporters to
 
 ### Sending errors to another backend
 
+Every error and event goes through `ILogger`, so an `ILoggerProvider` or an OpenTelemetry log processor can send them anywhere. Handle entries whose category starts with `NT.Blazor.ErrorBoundary`; each carries the attributes in [Log fields](#log-fields).
+
+> **Deprecated.** Version 3.0 removes `INTBlazorErrorBoundaryExporter`, described below. Use one of the options above in new code.
+
 To deliver errors somewhere directly as well as logging them, register one `INTBlazorErrorBoundaryExporter` singleton in the server project. The package calls `ExportException` for every server-rendered exception and accepted browser exception report, and `ExportEvent` for every event in the event table above. Each call carries the same attributes that are logged, after `FilterReport` and truncation. The calls run on the reporting thread, so queue the work and send it in the background. If an exporter throws, a warning is logged and the error is still logged and answered normally. Only the last registered exporter is used. `NT.Blazor.ErrorBoundary.AzureMonitor` is an exporter. To replace logging rather than add to it, see [Custom reporters](#custom-reporters).
 
 ### Azure Monitor and Application Insights
+
+> **Deprecated.** Version 3.0 removes `NT.Blazor.ErrorBoundary.AzureMonitor`. New hosts should use the distro alone, as described in [Without the add-on](#without-the-add-on). Existing hosts can keep the add-on throughout 2.x.
 
 Use the [Azure Monitor OpenTelemetry distro](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable?tabs=aspnetcore) for the host's telemetry, and add `NT.Blazor.ErrorBoundary.AzureMonitor` so this package's errors and events reach Application Insights in full:
 
@@ -576,7 +612,17 @@ builder.Services.AddNTBlazorErrorBoundaryAzureMonitor(options => {
 
 `DefaultAzureCredential` comes from the `Azure.Identity` package, which the add-on does not reference.
 
-Without the add-on, set `UseAzureMonitor(options => options.EnableTraceBasedLogsSampler = false)` so the distro does not drop this package's logs, and group browser exceptions by `customDimensions['blazor.error.fingerprint']` rather than by problem ID.
+#### Without the add-on
+
+```csharp
+builder.Services.AddNTBlazorErrorBoundaryServerLogging("/api/blazor-errors");
+builder.Services.Configure<NTBlazorErrorLoggingOptions>(options => options.BrowserExceptions = BrowserExceptionFormat.DotNetException);
+builder.Services.AddOpenTelemetry().UseAzureMonitor(options => options.EnableTraceBasedLogsSampler = false);
+```
+
+- **Keep `DotNetException`.** The Azure Monitor exporter records an exception only for a log entry that has an exception object.
+- **Turn off `EnableTraceBasedLogsSampler`.** With it on, the distro drops every log inside a sampled-out trace, including this package's. On .NET 11 it drops logs inside sampled-in traces too: `Azure.Monitor.OpenTelemetry.Exporter` 1.10.0 and earlier misread a trace flag that .NET 11 added, which [1.11.0-beta.1 fixes](https://github.com/Azure/azure-sdk-for-net/pull/64084). Turning it off keeps the app's other logs from sampled-out traces as well, which adds ingestion cost.
+- **Group by fingerprint.** All browser exceptions share one problem ID, so group them by `customDimensions['blazor.error.fingerprint']`, as the workbook and alerts do.
 
 #### Workbook and alerts
 
@@ -758,6 +804,12 @@ pwsh ./Tests/NT.Blazor.ErrorBoundary.EndToEnd.Tests/bin/Debug/net11.0/playwright
 ```
 
 Without the browser, the end-to-end tests are skipped. Set `NT_E2E_REQUIRED=true` to make them fail instead, as the `Build and Pack` workflow does.
+
+The `.PropertyTests` projects check rules over generated input with [CsCheck](https://github.com/AnthonyLloyd/CsCheck) and run with the rest of the suite. The `.FuzzTests` projects are [SharpFuzz](https://github.com/Metalnem/sharpfuzz) targets for the code that reads untrusted browser reports. Run them with the script below, which needs `sharpfuzz` and `libfuzzer-dotnet` on the `PATH` and prints how to install whichever is missing. The `Fuzz` workflow runs them nightly:
+
+```shell
+dotnet run Tests/fuzz.cs -- --seconds 60
+```
 
 Generate Cobertura coverage with Microsoft's testing-platform coverage extension:
 
