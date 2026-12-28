@@ -6,6 +6,7 @@ using NT.Blazor.ErrorBoundary.Models;
 using NT.Blazor.ErrorBoundary.Services;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore.Tests.AspNetCore;
 
@@ -80,6 +81,20 @@ public sealed class TelemetryEndpointTests {
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(occurredAt: Now.AddMinutes(offsetMinutes)), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    // Found by the client_report fuzz target: both bodies made the endpoint throw and answer 500.
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    public async Task NullBreadcrumbs_Returns204AndLogsReportWithoutThem(string breadcrumbs) {
+        await using var host = await StartAsync();
+        using var content = new StringContent($$"""{"reportKind":"Exception","occurredAtUtc":"2026-11-06T12:00:00Z","breadcrumbs":{{breadcrumbs}}}""", Encoding.UTF8, "application/json");
+
+        using var response = await host.Client.PostAsync("/api/errors", content, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("[]", Assert.Single(host.ClientEntries).Values["blazor.navigation.breadcrumbs"]);
     }
 
     [Fact]

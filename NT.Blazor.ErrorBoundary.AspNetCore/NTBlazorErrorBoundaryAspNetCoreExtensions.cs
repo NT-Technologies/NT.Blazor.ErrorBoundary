@@ -98,7 +98,8 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
             OriginUri = RemoveQueryAndFragment(report.OriginUri),
             TargetUri = RemoveQueryAndFragment(report.TargetUri),
             Uri = RemoveQueryAndFragment(report.Uri),
-            Breadcrumbs = [.. report.Breadcrumbs.Select(breadcrumb => breadcrumb with { TargetUri = RemoveQueryAndFragment(breadcrumb.TargetUri), Uri = RemoveQueryAndFragment(breadcrumb.Uri) })]
+            // The JSON can carry a null list or null items whatever the declared type says; losing them must not lose the report.
+            Breadcrumbs = [.. (report.Breadcrumbs ?? []).OfType<NTBlazorBreadcrumb>().Select(breadcrumb => breadcrumb with { TargetUri = RemoveQueryAndFragment(breadcrumb.TargetUri), Uri = RemoveQueryAndFragment(breadcrumb.Uri) })]
         }).WithTruncatedFields(options.MaxReportFieldLength);
         NTBlazorErrorReport? filtered;
         try {
