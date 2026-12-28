@@ -21,20 +21,6 @@ internal static partial class NTBlazorLog {
         Log(logger, level, eventId, null, fields, template);
     }
 
-    // An exporter is an extension point: one that throws must not fail the report request, skip the metric, or escape into the circuit.
-    internal static void Export(ILogger logger, INTBlazorErrorBoundaryExporter? exporter, Action<INTBlazorErrorBoundaryExporter> export) {
-        if (exporter is null) {
-            return;
-        }
-
-        try {
-            export(exporter);
-        }
-        catch (Exception exception) {
-            logger.LogWarning(exception, "The registered INTBlazorErrorBoundaryExporter threw; the error or event was still logged.");
-        }
-    }
-
     private static void Log(ILogger logger, LogLevel level, EventId eventId, Exception? exception, Dictionary<string, object?> fields, string template) {
         List<KeyValuePair<string, object?>> state = [.. fields, new("{OriginalFormat}", template)];
         // Client-controlled values must not add lines to plain-text sinks (CWE-117), so line breaks are replaced in the message only; the state keeps the raw values.

@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using NT.Blazor.ErrorBoundary.Models;
 using System.Globalization;
 
 namespace NT.Blazor.ErrorBoundary.AspNetCore.Tests.AspNetCore;
@@ -75,35 +74,5 @@ public sealed class NTBlazorLogTests {
         Assert.Null(entry.Exception);
     }
 
-    [Fact]
-    public void Export_WithoutExporter_DoesNothing() {
-        var logs = new TestLoggerProvider();
-        var called = false;
-
-        NTBlazorLog.Export(logs.CreateLogger("test"), null, _ => called = true);
-
-        Assert.False(called);
-        Assert.Empty(logs.Entries);
-    }
-
-    [Fact]
-    public void Export_WhenExporterThrows_LogsOneWarningAndDoesNotThrow() {
-        var logs = new TestLoggerProvider();
-        var failure = new InvalidOperationException("exporter down");
-
-        NTBlazorLog.Export(logs.CreateLogger("test"), new ThrowingExporter(failure), exporter => exporter.ExportEvent("e", DateTimeOffset.UnixEpoch, new Dictionary<string, object?>()));
-
-        var entry = Assert.Single(logs.Entries);
-        Assert.Equal(LogLevel.Warning, entry.LogLevel);
-        Assert.Same(failure, entry.Exception);
-        Assert.Contains("INTBlazorErrorBoundaryExporter", entry.Message, StringComparison.Ordinal);
-    }
-
     private static Dictionary<string, object?> Fields(params (string Key, object? Value)[] fields) => fields.ToDictionary(field => field.Key, field => field.Value, StringComparer.Ordinal);
-
-    private sealed class ThrowingExporter(Exception _failure) : INTBlazorErrorBoundaryExporter {
-        public void ExportException(NTBlazorErrorReport report, IReadOnlyDictionary<string, object?> attributes) => throw _failure;
-
-        public void ExportEvent(string name, DateTimeOffset occurredAt, IReadOnlyDictionary<string, object?> attributes) => throw _failure;
-    }
 }

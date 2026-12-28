@@ -144,14 +144,11 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
         var fields = CreateFields(report, httpContext, asAttributes);
         // Without an exception object, the message is the only text plain loggers such as the console show, so it carries the exception's message.
         var template = "Blazor client report {blazor.report.kind} caught by {blazor.boundary.name}: " + (asAttributes ? "{exception.type}: {exception.message}" : "{blazor.exception.type}");
-        var exporter = httpContext.RequestServices?.GetService<INTBlazorErrorBoundaryExporter>();
         if (eventId is { } signal) {
             NTBlazorLog.WriteEvent(logger, LogLevel.Error, signal, fields, template);
-            NTBlazorLog.Export(logger, exporter, target => target.ExportEvent(signal.Name!, report.OccurredAtUtc, fields));
         }
         else {
             NTBlazorLog.Write(logger, LogLevel.Error, asAttributes ? null : new ClientBlazorErrorReportException(report), fields, template);
-            NTBlazorLog.Export(logger, exporter, target => target.ExportException(report, fields));
         }
 
         NTBlazorErrorBoundaryTelemetry.RecordClientError(report.ReportKind);
