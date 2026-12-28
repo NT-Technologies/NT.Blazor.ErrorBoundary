@@ -12,7 +12,6 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using NT.Blazor.ErrorBoundary.Models;
 using NT.Blazor.ErrorBoundary.Services;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
@@ -56,16 +55,6 @@ public static class NTBlazorErrorBoundaryAspNetCoreExtensions {
         services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(ActivitySourceName));
         return services;
     }
-
-    /// <inheritdoc cref="AddNTBlazorErrorBoundaryServerLogging"/>
-    [Obsolete("Use AddNTBlazorErrorBoundaryServerLogging.")]
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public static IServiceCollection AddBlazorErrorBoundaryServerLogging(this IServiceCollection services, string reportUri) => services.AddNTBlazorErrorBoundaryServerLogging(reportUri);
-
-    /// <inheritdoc cref="MapNTBlazorErrorBoundaryTelemetry"/>
-    [Obsolete("Use MapNTBlazorErrorBoundaryTelemetry.")]
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public static RouteHandlerBuilder MapBlazorErrorBoundaryTelemetry(this IEndpointRouteBuilder endpoints) => endpoints.MapNTBlazorErrorBoundaryTelemetry();
 
     /// <summary>
     /// Maps an endpoint that receives client-side Blazor error reports and logs them through <see cref="ILogger"/>.
