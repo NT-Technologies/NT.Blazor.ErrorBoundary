@@ -9,7 +9,7 @@ public sealed class TelemetryTests(E2EFixture fixture) : E2ETestBase(fixture) {
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "Explode" }).ClickAsync();
 
-        var log = await Fixture.WaitForLogAsync(e => e.Category == "NT.Blazor.ErrorBoundary.ClientReport" && e.FieldText("blazor.exception.message")?.Contains("wasm unhandled boom") == true, "unhandled WebAssembly exception");
+        var log = await Fixture.WaitForLogAsync(e => e.Category == "NT.Blazor.ErrorBoundary.ClientReport" && e.FieldText("exception.message")?.Contains("wasm unhandled boom") == true, "unhandled WebAssembly exception");
         Assert.StartsWith("Blazor client report", log.Message);
         await Assertions.Expect(Fallback).ToHaveCountAsync(0);
     }
@@ -20,10 +20,10 @@ public sealed class TelemetryTests(E2EFixture fixture) : E2ETestBase(fixture) {
 
         await Page.Locator("#js-error").ClickAsync();
 
-        var log = await Fixture.WaitForLogAsync(e => e.FieldText("blazor.report.kind") == "JavaScriptError" && e.FieldText("blazor.exception.message")?.Contains("sample javascript failure") == true, "JavaScriptError report");
+        var log = await Fixture.WaitForLogAsync(e => e.FieldText("blazor.report.kind") == "JavaScriptError" && e.FieldText("exception.message")?.Contains("sample javascript failure") == true, "JavaScriptError report");
         Assert.Equal("NT.Blazor.ErrorBoundary.ClientReport", log.Category);
-        Assert.Equal("Error", log.FieldText("blazor.exception.type"));
-        Assert.Equal("sample javascript failure", log.FieldText("blazor.exception.message"));
+        Assert.Equal("Error", log.FieldText("exception.type"));
+        Assert.Equal("sample javascript failure", log.FieldText("exception.message"));
     }
 
     [Fact]

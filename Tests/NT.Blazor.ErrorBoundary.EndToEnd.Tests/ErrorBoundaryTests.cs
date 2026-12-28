@@ -65,7 +65,7 @@ public sealed class ErrorBoundaryTests(E2EFixture fixture) : E2ETestBase(fixture
         await explode.ClickAsync();
         await WaitForReferenceLogAsync(await ReadReferenceAsync());
 
-        Assert.False(Fixture.Exists(e => e.FieldText("session.id") == session && e.FieldText("blazor.exception.message") == "wasm boom" && e.FieldText("blazor.boundary.name") != "WasmBoundary"));
+        Assert.False(Fixture.Exists(e => e.FieldText("session.id") == session && e.FieldText("exception.message") == "wasm boom" && e.FieldText("blazor.boundary.name") != "WasmBoundary"));
     }
 
     [Theory]

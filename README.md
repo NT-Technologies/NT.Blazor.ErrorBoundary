@@ -30,9 +30,11 @@ dotnet add package NT.Blazor.ErrorBoundary
 
 ## Upgrading to 3.0
 
-Version 3.0 removes everything 2.x deprecated. If you are coming from a version before 2.1, apply the sections below as well.
+Version 3.0 logs browser exceptions the OpenTelemetry way by default and removes everything 2.x deprecated. If you are coming from a version before 2.1, apply the sections below as well.
 
 ### If the host sends to Application Insights
+
+Browser errors leave the `exceptions` table unless you do this.
 
 1. If the host uses `NT.Blazor.ErrorBoundary.AzureMonitor`, remove the package and the `AddNTBlazorErrorBoundaryAzureMonitor` call. There is no 3.0 version of it.
 2. Set `BrowserExceptions` to `DotNetException` and turn off `EnableTraceBasedLogsSampler`, as shown in [Azure Monitor and Application Insights](#azure-monitor-and-application-insights).
@@ -50,6 +52,20 @@ Without the add-on, expect these differences:
 - **`application_Version` is no longer filled from `blazor.app.version`.** Query `customDimensions['blazor.app.version']`, as the workbook does.
 - **Server-rendered exceptions no longer carry `blazor.exception.details`.** The exporter records the exception's own message, stack, and inner exceptions.
 - **Errors and events return to the OpenTelemetry log pipeline**, so any other OpenTelemetry log backend the host exports to receives them too.
+
+### If the host sends anywhere else
+
+Browser exceptions no longer carry an exception object, and their attributes have new names. Update queries, dashboards, and alerts:
+
+| 2.x attribute | 3.0 attribute |
+| --- | --- |
+| `blazor.exception.type` | `exception.type` |
+| `blazor.exception.message` | `exception.message` |
+| `blazor.exception.details`, `blazor.exception.stacktrace` | `exception.stacktrace`, which holds the full text with inner exceptions |
+
+- `NavigationStalled` and `ReconnectFailed` events keep the `blazor.exception.*` names, and server-rendered exceptions are logged as before.
+- The log message now ends with the exception's type and message, such as `TypeError: x is undefined`, instead of the type alone. The console logger no longer prints the browser's stack trace.
+- To keep the 2.x format, for example for a logging provider that reads only the exception object, set [`DotNetException`](#browser-exception-format).
 
 `blazor.error.fingerprint` does not change in this version, so existing errors keep their identity.
 
@@ -504,7 +520,7 @@ Reports received from the browser add:
 | Attribute | Value |
 | --- | --- |
 | `blazor.report.kind` | `Exception`, `JavaScriptError`, `JavaScriptUnhandledRejection`, `ResourceLoadFailed`, `NavigationStalled`, or `ReconnectFailed`. |
-| `blazor.exception.type`, `blazor.exception.message`, `blazor.exception.stacktrace`, `blazor.exception.details` | The original exception values. |
+| `exception.type`, `exception.message`, `exception.stacktrace` | The original exception values. Events, and the `DotNetException` [format](#browser-exception-format), use `blazor.exception.type`, `.message`, `.stacktrace`, and `.details` instead. |
 | `blazor.error.occurred_at` | When the error occurred in the browser; queued reports arrive later. |
 | `blazor.app.version` | The version of the side that raised the error, described below. |
 | `blazor.client.online` | The browser's online state. |
@@ -525,7 +541,7 @@ Each version is read from that app's entry assembly: its informational version, 
 
 The session and user values are written under two names because the Azure Monitor exporter reads only `microsoft.session.id` and `enduser.id`, while OpenTelemetry's conventions use `session.id` and `user.id`. The URL fields (`url.full`, `blazor.navigation.origin_url`, `blazor.navigation.target_url`, breadcrumbs, and `code.file.path`) are sent and logged without query strings or fragments; the server removes them from server-rendered errors, and the browser script and HTTP reporter remove them before sending. The endpoint removes them from every browser report it receives as well, before applying `FilterReport` and logging. Exception messages and stack traces are logged as reported and can contain full URLs, for example a failed request's URL with an access token in its query string. Scrub them with [`FilterReport`](#securing-the-telemetry-endpoint) if that matters for your app. String fields are truncated to `MaxReportFieldLength`.
 
-`JavaScriptError`, `JavaScriptUnhandledRejection`, `ResourceLoadFailed`, and WebAssembly `Exception` reports are logged at `Error` with an exception. Browser exceptions are logged as `ClientBlazorErrorReportException`, whose `Message`, `StackTrace`, and `ToString()` return the original values; exporters that read those members, including OTLP's `exception.message` and `exception.stacktrace`, carry the original data, while `exception.type` is the wrapper's name and the original type is in `blazor.exception.type`. To send the original type as `exception.type`, change the [browser exception format](#browser-exception-format).
+`JavaScriptError`, `JavaScriptUnhandledRejection`, `ResourceLoadFailed`, and WebAssembly `Exception` reports are logged at `Error` as exceptions, in the [browser exception format](#browser-exception-format) the host chooses.
 
 `NavigationStalled` and `ReconnectFailed` describe a condition rather than a thrown error, so they are logged at `Error` without an exception, as events. Blazor Server circuit connection changes are logged the same way, at `Warning` (connection down) or `Information` (connection up), with `aspnetcore.components.circuit.id`. Each event's `EventId` name, which OpenTelemetry exporters send as the log's event name, is also written to `microsoft.custom_event.name`, which Azure Monitor turns into a `customEvents` row:
 
@@ -541,22 +557,22 @@ The HTTP reporter treats network and non-success response failures as reporting 
 
 ### Browser exception format
 
-By default, a browser exception is logged with a .NET exception object, whose .NET type hides the original one from OpenTelemetry backends. Unless the host uses the Azure Monitor exporter, log browser exceptions as standard [OpenTelemetry exception attributes](https://opentelemetry.io/docs/specs/semconv/exceptions/exceptions-logs/) instead:
+By default, a browser exception is logged as standard [OpenTelemetry exception attributes](https://opentelemetry.io/docs/specs/semconv/exceptions/exceptions-logs/) with no .NET exception object. A destination that reads only the exception object, such as the Azure Monitor exporter, needs the other format:
 
 ```csharp
 builder.Services.Configure<NTBlazorErrorLoggingOptions>(options =>
-    options.BrowserExceptions = BrowserExceptionFormat.Attributes);
+    options.BrowserExceptions = BrowserExceptionFormat.DotNetException);
 ```
 
-| | `DotNetException` (default) | `Attributes` |
+| | `Attributes` (default) | `DotNetException` |
 | --- | --- | --- |
-| Exception object | `ClientBlazorErrorReportException` | None |
-| Original values | `blazor.exception.type`, `.message`, `.stacktrace`, `.details` | `exception.type`, `exception.message`, `exception.stacktrace` |
-| `exception.type` over OTLP | `ClientBlazorErrorReportException` | The original type, such as `TypeError` |
-| Azure Monitor exporter | `exceptions` table | `traces` table |
-| Console logger | Message and stack trace | Message only |
+| Exception object | None | `ClientBlazorErrorReportException` |
+| Original values | `exception.type`, `exception.message`, `exception.stacktrace` | `blazor.exception.type`, `.message`, `.stacktrace`, `.details` |
+| `exception.type` over OTLP | The original type, such as `TypeError` | `ClientBlazorErrorReportException` |
+| Azure Monitor exporter | `traces` table | `exceptions` table |
+| Console logger | Message only | Message and stack trace |
 
-`exception.stacktrace` is the full exception text, including inner exceptions, and is left out when the browser sent no stack. Server-rendered exceptions and events are logged the same way in both formats. `Attributes` becomes the default in version 3.0; hosts that use the Azure Monitor exporter should set `DotNetException` explicitly before then.
+`exception.stacktrace` is the full exception text, including inner exceptions, and is left out when the browser sent no stack. `exception.type` is the report kind when the browser sent no type. Server-rendered exceptions and events are logged the same way in both formats.
 
 ### Metrics
 

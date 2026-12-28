@@ -127,12 +127,12 @@ public sealed class TelemetryEndpointTests {
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var entry = Assert.Single(host.ClientEntries);
-        Assert.Equal("redacted", entry.Values["blazor.exception.message"]);
+        Assert.Equal("redacted", entry.Values["exception.message"]);
     }
 
     [Fact]
-    public async Task LoggedException_CarriesOriginalMessageStackAndDetails() {
-        await using var host = await StartAsync();
+    public async Task DotNetExceptionFormat_CarriesOriginalMessageStackAndDetails() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.DotNetException);
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
 
@@ -143,8 +143,8 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task AttributesFormat_LogsStandardExceptionAttributesWithoutExceptionObject() {
-        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+    public async Task DefaultFormat_LogsStandardExceptionAttributesWithoutExceptionObject() {
+        await using var host = await StartAsync();
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
 
@@ -159,8 +159,8 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task AttributesFormat_ReportWithoutStack_OmitsStackTrace() {
-        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+    public async Task DefaultFormat_ReportWithoutStack_OmitsStackTrace() {
+        await using var host = await StartAsync();
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report() with { ExceptionDetails = "original message", ExceptionStackTrace = null }, TestContext.Current.CancellationToken);
 
@@ -168,8 +168,8 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task AttributesFormat_ReportWithoutType_UsesReportKind() {
-        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+    public async Task DefaultFormat_ReportWithoutType_UsesReportKind() {
+        await using var host = await StartAsync();
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.JavaScriptError) with { ExceptionType = null }, TestContext.Current.CancellationToken);
 
@@ -177,8 +177,8 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task DefaultFormat_LogsNoStandardExceptionAttributes() {
-        await using var host = await StartAsync();
+    public async Task DotNetExceptionFormat_LogsNoStandardExceptionAttributes() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.DotNetException);
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
 
@@ -187,15 +187,15 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task AttributesFormat_LeavesEventsUnchanged() {
+    public async Task DotNetExceptionFormat_LeavesEventsUnchanged() {
         await using var standard = await StartAsync();
-        await using var attributes = await StartAsync(browserExceptions: BrowserExceptionFormat.Attributes);
+        await using var dotNetException = await StartAsync(browserExceptions: BrowserExceptionFormat.DotNetException);
 
         using var first = await standard.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.NavigationStalled), TestContext.Current.CancellationToken);
-        using var second = await attributes.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.NavigationStalled), TestContext.Current.CancellationToken);
+        using var second = await dotNetException.Client.PostAsJsonAsync("/api/errors", Report(NTBlazorReportKinds.NavigationStalled), TestContext.Current.CancellationToken);
 
         // State holds only the fields this package logs; Values adds the host's scopes, whose request and span IDs differ per request.
-        Assert.Equal((IEnumerable<KeyValuePair<string, object?>>)Assert.Single(standard.ClientEntries).State!, (IEnumerable<KeyValuePair<string, object?>>)Assert.Single(attributes.ClientEntries).State!);
+        Assert.Equal((IEnumerable<KeyValuePair<string, object?>>)Assert.Single(standard.ClientEntries).State!, (IEnumerable<KeyValuePair<string, object?>>)Assert.Single(dotNetException.ClientEntries).State!);
     }
 
     [Theory]
@@ -213,8 +213,8 @@ public sealed class TelemetryEndpointTests {
     }
 
     [Fact]
-    public async Task ExceptionReport_LogsExceptionWithoutCustomEvent() {
-        await using var host = await StartAsync();
+    public async Task DotNetExceptionFormat_LogsExceptionWithoutCustomEvent() {
+        await using var host = await StartAsync(browserExceptions: BrowserExceptionFormat.DotNetException);
 
         using var response = await host.Client.PostAsJsonAsync("/api/errors", Report(), TestContext.Current.CancellationToken);
 

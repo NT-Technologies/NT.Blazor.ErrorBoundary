@@ -106,11 +106,7 @@ public sealed class OpenTelemetryIntegrationTests {
 
         var log = Assert.Single(logs, entry => entry.CategoryName == "NT.Blazor.ErrorBoundary.ClientReport");
         Assert.Equal(LogLevel.Error, log.LogLevel);
-        Assert.NotNull(log.Exception);
-        Assert.Equal("ClientBlazorErrorReportException", log.Exception.GetType().Name);
-        Assert.Equal(report.ExceptionMessage, log.Exception.Message);
-        Assert.Equal(report.ExceptionStackTrace, log.Exception.StackTrace);
-        Assert.Equal(report.ExceptionDetails, log.Exception.ToString());
+        Assert.Null(log.Exception);
         Assert.Contains("OrderPage", log.FormattedMessage, StringComparison.Ordinal);
         Assert.Equal("1234567890abcdef1234567890abcdef", log.TraceId.ToString());
         Assert.Equal(log.TraceId, span.TraceId);
@@ -118,10 +114,9 @@ public sealed class OpenTelemetryIntegrationTests {
         Assert.Equal(ActivityKind.Server, span.Kind);
         Assert.Equal("1234567890abcdef", span.ParentSpanId.ToString());
         var fields = ReadAttributes(log);
-        Assert.Equal(report.ExceptionType, fields["blazor.exception.type"]);
-        Assert.Equal(report.ExceptionMessage, fields["blazor.exception.message"]);
-        Assert.Equal(report.ExceptionStackTrace, fields["blazor.exception.stacktrace"]);
-        Assert.Equal(report.ExceptionDetails, fields["blazor.exception.details"]);
+        Assert.Equal(report.ExceptionType, fields["exception.type"]);
+        Assert.Equal(report.ExceptionMessage, fields["exception.message"]);
+        Assert.Equal(report.ExceptionDetails, fields["exception.stacktrace"]);
         Assert.Equal(report.BoundaryName, fields["blazor.boundary.name"]);
         Assert.Equal(report.RenderMode, fields["blazor.render_mode"]);
         Assert.Equal(report.ApplicationVersion, fields["blazor.app.version"]);

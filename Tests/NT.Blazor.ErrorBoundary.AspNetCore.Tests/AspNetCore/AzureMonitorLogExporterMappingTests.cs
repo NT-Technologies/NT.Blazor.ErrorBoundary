@@ -33,6 +33,7 @@ public sealed class AzureMonitorLogExporterMappingTests {
             exporter.DisableOfflineStorage = true;
         }));
         builder.Services.AddNTBlazorErrorBoundaryServerLogging("/api/errors");
+        builder.Services.Configure<NTBlazorErrorLoggingOptions>(options => options.BrowserExceptions = BrowserExceptionFormat.DotNetException);
         var app = builder.Build();
         app.Use((context, next) => {
             context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "user-7")], "Test"));

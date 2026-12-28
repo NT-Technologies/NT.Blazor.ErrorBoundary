@@ -11,13 +11,13 @@ public sealed class ErrorBoundaryExporterTests {
     private static readonly DateTimeOffset OccurredAt = new(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ClientException_IsLoggedWithExceptionAndExported() {
+    public void ClientException_IsLoggedAndExported() {
         var exporter = new RecordingExporter();
         var logs = new TestLoggerProvider();
 
         NTBlazorErrorBoundaryAspNetCoreExtensions.LogClientReport(logs.CreateLogger("test"), Report(NTBlazorReportKinds.Exception), HttpContextWith(exporter));
 
-        Assert.IsType<ClientBlazorErrorReportException>(Assert.Single(logs.Entries).Exception);
+        Assert.Equal("boom", Assert.Single(logs.Entries).Values["exception.message"]);
         var (report, attributes) = Assert.Single(exporter.Exceptions);
         Assert.Equal("boom", report.ExceptionMessage);
         Assert.Equal("session-1", attributes["session.id"]);
